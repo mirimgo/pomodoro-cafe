@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>비 오는 밤 카페 · 포모도로</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@latest/dist/galmuri.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --night: #05081a;
+      --sky: #172044;
+      --wood: #4a3022;
+      --wood2: #6b4630;
+      --warm: #ffcf6b;
+      --orange: #e8913a;
+      --rain: #7fb2ff;
+      --ink: #f4e9d0;
+      --line: #2d3a78;
+    }
+    * { box-sizing: border-box; border-radius: 0; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; background: var(--night); color: var(--ink);
+      font-family: "Galmuri11", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      display: grid; place-items: center; overflow: hidden;
+    }
+
+    /* 카페 전체 장면 (16:9, 화면에 맞춰 커져요) */
+    .stage {
+      position: relative; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9;
+      container-type: inline-size; overflow: hidden; background: #2b1e2d;
+    }
+    .stage > * { position: absolute; }
+
+    .wall { left: 0; top: 0; width: 100%; height: 36cqw; background: #2b1e2d; }
+    .wainscot { left: 0; top: 30cqw; width: 100%; height: 6cqw; background: #3d2a3a; border-top: .6cqw solid #5a3a26; }
+    .floor {
+      left: 0; top: 36cqw; width: 100%; height: 20.4cqw;
+      background: repeating-linear-gradient(#3a281c 0 2.6cqw, #2c1d14 2.6cqw 2.9cqw);
+    }
+
+    .window {
+      left: 6cqw; top: 4cqw; width: 44cqw; height: 25cqw; z-index: 1; overflow: hidden;
+      background: var(--sky); border: .8cqw solid var(--wood); box-shadow: 0 0 0 .4cqw var(--night);
+    }
+    .mullion { position: absolute; background: var(--wood); z-index: 3; }
+    .mullion.v { left: 50%; top: 0; width: .8cqw; height: 100%; transform: translateX(-50%); }
+    .mullion.h { top: 50%; left: 0; height: .8cqw; width: 100%; transform: translateY(-50%); }
+    .sill { left: 4.5cqw; top: 29cqw; width: 47cqw; height: 1.8cqw; z-index: 2; background: var(--wood2); border-top: .4cqw solid #8a5a3a; }
+
+    .drop {
+      position: absolute; top: -2cqw; width: .25cqw; height: 1.4cqw; z-index: 1;
+      background: var(--rain); opacity: .7; animation: fall linear infinite;
+    }
+    @keyframes fall { to { transform: translateY(30cqw); } }
+    .light { position: absolute; width: .7cqw; height: .7cqw; background: var(--warm); opacity: .8; animation: blink 3s steps(2) infinite; }
+    @keyframes blink { 50% { opacity: .25; } }
+
+    /* 천장 조명 */
+    .lamp { top: 0; width: 4cqw; margin-left: -2cqw; z-index: 2; }
+    .lamp::before { content: ""; position: absolute; left: 50%; top: 0; width: .25cqw; height: var(--h); background: var(--night); }
+    .lamp b {
+      position: absolute; left: 0; top: var(--h); width: 100%; height: 2.4cqw; background: var(--warm);
+      clip-path: polygon(18% 0, 82% 0, 100% 100%, 0 100%);
+    }
+    .lamp::after {
+      content: ""; position: absolute; left: 50%; top: calc(var(--h) + 1.5cqw); width: 22cqw; height: 22cqw;
+      transform: translate(-50%, -30%); pointer-events: none;
+      background: radial-gradient(circle, rgba(255, 207, 107, .26), transparent 65%);
+    }
+
+    .sprite { z-index: 3; }
+    .sprite svg { display: block; width: 100%; height: auto; }
+
+    .steam { z-index: 4; left: 14.2cqw; bottom: 13.4cqw; width: 3cqw; height: 1cqw; }
+    .steam span {
+      position: absolute; bottom: 0; width: .6cqw; height: .6cqw; background: #e8e2d6; opacity: 0;
+      animation: steam 2.4s steps(6) infinite;
+    }
+    .steam span:nth-child(1) { left: 0; }
+    .steam span:nth-child(2) { left: 1.2cqw; animation-delay: .8s; }
+    .steam span:nth-child(3) { left: 2.4cqw; animation-delay: 1.6s; }
+    @keyframes steam {
+      0% { transform: translateY(0); opacity: 0; }
+      20% { opacity: .8; }
+      100% { transform: translateY(-3cqw); opacity: 0; }
+    }
+
+    /* 칠판 메뉴판 (타이머) */
+    .board {
+      left: 56cqw; top: 3cqw; width: 38cqw; z-index: 5; padding: 1.4cqw 1.6cqw; text-align: center;
+      background: #1f2d2a; border: .8cqw solid var(--wood2);
+      box-shadow: 0 0 0 .4cqw var(--night), .6cqw .6cqw 0 .4cqw var(--night);
+    }
+    .b-title { margin: 0; font-size: clamp(10px, 1.5cqw, 24px); color: #bfe3c6; }
+    .tabs, .actions { display: flex; gap: 1cqw; margin: .9cqw 0; }
+    .tabs > *, .actions > * { flex: 1; }
+    .px-btn {
+      font: inherit; font-size: clamp(10px, 1.4cqw, 22px); padding: .7cqw 1cqw; cursor: pointer;
+      color: #1a1020; background: var(--orange); border: .35cqw solid var(--night); box-shadow: .35cqw .35cqw 0 var(--night);
+    }
+    .px-btn:active { transform: translate(.35cqw, .35cqw); box-shadow: none; }
+    .px-btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+    .px-btn.tab { background: var(--line); color: var(--ink); }
+    .px-btn.tab.active { background: var(--warm); color: #1a1020; }
+    .px-btn.sub { background: #c9d3ff; }
+    .time {
+      font-family: "Press Start 2P", monospace; font-size: clamp(18px, 6cqw, 90px);
+      color: var(--warm); margin: 1cqw 0 .4cqw;
+    }
+    .status { margin: 0 0 .6cqw; font-size: clamp(10px, 1.3cqw, 20px); min-height: 1.5em; }
+    .count { margin: .6cqw 0 0; color: #9fb0e8; font-size: clamp(10px, 1.2cqw, 18px); }
+
+    /* 밤 분위기 그림자 */
+    .shade {
+      left: 0; top: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none;
+      background: radial-gradient(ellipse at 40% 45%, transparent 50%, rgba(5, 8, 26, .6));
+    }
+  </style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <div class="wall"></div>
+    <div class="wainscot"></div>
+    <div class="floor"></div>
+    <div class="window" id="window"><i class="mullion v"></i><i class="mullion h"></i></div>
+    <div class="sill"></div>
+
+    <div class="lamp" style="left: 16cqw; --h: 6cqw;"><b></b></div>
+    <div class="lamp" style="left: 40cqw; --h: 10cqw;"><b></b></div>
+    <div class="lamp" style="left: 53cqw; --h: 4cqw;"><b></b></div>
+
+    <div class="steam"><span></span><span></span><span></span></div>
+
+    <section class="board">
+      <p class="b-title">비 오는 밤 카페 · 집중 메뉴</p>
+      <div class="tabs">
+        <button class="px-btn tab" id="tabFocus" type="button">집중 25분</button>
+        <button class="px-btn tab" id="tabBreak" type="button">휴식 5분</button>
+      </div>
+      <div class="time" id="time">25:00</div>
+      <p class="status" id="status"></p>
+      <div class="actions">
+        <button class="px-btn" id="startBtn" type="button">시작</button>
+        <button class="px-btn sub" id="resetBtn" type="button">리셋</button>
+      </div>
+      <p class="count">완료한 집중: <span id="done">0</span>번</p>
+    </section>
+
+    <div class="shade"></div>
+  </div>
+
+  <script>
+    // ---------- 도트 그림 (글자 한 칸 = 픽셀 한 칸) ----------
+    // 고양이: k 몸 색, g 밝은 부분, y 눈, p 코, o 주황 무늬, w 흰 무늬
+    const CAT_SIT = [
+      "...k........k...",
+      "...kk......kk...",
+      "..kggggggggggk..",
+      "..kkkkkkkkkkkk..",
+      "..kkykkkkkkykk..",
+      "..kkkkkppkkkkk..",
+      "...kkkkkkkkkk...",
+      "...kkkkkkkkkk...",
+      "..kkkkkkkkkkkk..",
+      "..kkkkkkkkkkkk.k",
+      "..kkkkkkkkkkkk.k",
+      "..kkkkkkkkkkkkkk",
+      "..kkkkkkkkkkkkkk"
+    ];
+
+    const CAT_LOAF = [
+      "..k..........k..",
+      "..kk........kk..",
+      ".kkkkkkkkkkkkkk.",
+      ".kkkykkkkkkykkk.",
+      ".kkkkkkppkkkkkk.",
+      "kkkkkkkkkkkkkkkk",
+      "kkkkkkkkkkkkkkkk",
+      ".kkkkkkkkkkkkkk."
+    ];
+
+    // 삼색냥: 검정 몸에 주황/흰 무늬를 덧칠해요
+    function patch(grid, x0, y0, x1, y1, ch) {
+      return grid.map(function (row, y) {
+        return [...row].map(function (c, x) {
+          return c === "k" && x >= x0 && x <= x1 && y >= y0 && y <= y1 ? ch : c;
+        }).join("");
+      });
+    }
+    const CAT_CALICO = patch(patch(CAT_LOAF, 9, 1, 14, 4, "o"), 0, 5, 7, 7, "w");
+
+    const PEDESTAL = "........ssss........";
+    const TABLE = [
+      "hhhhhhhhhhhhhhhhhhhh",
+      "tttttttttttttttttttt",
+      "ssssssssssssssssssss",
+      PEDESTAL, PEDESTAL, PEDESTAL, PEDESTAL, PEDESTAL, PEDESTAL, PEDESTAL,
+      "......ssssssss......",
+      "......ssssssss......",
+      "....ssssssssssss...."
+    ];
+
+    const CHAIR = [
+      "cccccccc", "c.cccc.c", "cccccccc", "c......c", "cccccccc",
+      "cccccccc", "c......c", "c......c", "c......c", "cc....cc"
+    ];
+
+    const CUP = [
+      ".wwwwwwww..",
+      ".wwwwwwwwww",
+      ".wwwwwwww.w",
+      ".wwwwwwwwww",
+      "..dwwwwwd..",
+      "...dddddd.."
+    ];
+
+    // 색 팔레트 (x는 눈 감았을 때의 색)
+    const PAL = {
+      black:  { k: "#15141a", g: "#34324a", y: "#ffd23f", p: "#e58aa0", x: "#4a4863" },
+      cheese: { k: "#e8913a", g: "#f5b66a", y: "#3d7a3a", p: "#e58aa0", x: "#8a4a1a" },
+      calico: { k: "#1c1a22", o: "#e8913a", w: "#f1eadb", g: "#34324a", y: "#3d7a3a", p: "#e58aa0", x: "#4a3022" },
+      table:  { h: "#a8734a", t: "#8a5a3a", s: "#4a3022" },
+      chair:  { c: "#7a3b3b" },
+      cup:    { w: "#ece6d8", d: "#b3ab9a" }
+    };
+
+    // 그림 목록을 SVG 네모들로 바꿔서 그리기
+    function drawSprite(element, rows, pal, awake) {
+      let rects = "";
+
+      rows.forEach(function (row, y) {
+        for (let x = 0; x < row.length; x++) {
+          let key = row[x];
+          if (key === ".") continue;
+          if (key === "y" && !awake) key = "x";  // 자는 동안은 눈을 감아요
+          rects += '<rect x="' + x + '" y="' + y + '" width="1" height="1" fill="' + pal[key] + '"/>';
+        }
+      });
+
+      element.innerHTML =
+        '<svg viewBox="0 0 ' + rows[0].length + " " + rows.length + '" shape-rendering="crispEdges">' + rects + "</svg>";
+    }
+
+    // 장면에 놓을 것들: [그림, 색, 왼쪽, 바닥에서 높이, 너비, 고양이인가요?]  (단위: cqw)
+    const ITEMS = [
+      [TABLE, "table", 8, 3, 16, false],
+      [TABLE, "table", 34, 6, 16, false],
+      [TABLE, "table", 66, 2, 20, false],
+      [CHAIR, "chair", 2, 3, 6, false],
+      [CHAIR, "chair", 51, 6, 6, false],
+      [CHAIR, "chair", 87, 2, 6, false],
+      [CUP, "cup", 13.8, 11, 4.4, false],
+      [CAT_LOAF, "black", 14, 27.25, 9, true],    // 창가의 검은 고양이
+      [CAT_SIT, "cheese", 38.5, 14, 7, true],     // 테이블 위 치즈냥
+      [CAT_CALICO, "calico", 71, 12, 9, true],    // 테이블 위 삼색냥
+      [CAT_LOAF, "cheese", 58, 1.5, 8, true]      // 바닥의 치즈냥
+    ];
+
+    const stage = document.getElementById("stage");
+    const cats = [];
+
+    ITEMS.forEach(function (item) {
+      const el = document.createElement("div");
+      el.className = "sprite";
+      el.style.left = item[2] + "cqw";
+      el.style.bottom = item[3] + "cqw";
+      el.style.width = item[4] + "cqw";
+      stage.appendChild(el);
+      drawSprite(el, item[0], PAL[item[1]], false);
+
+      if (item[5]) {
+        cats.push({ el: el, grid: item[0], pal: PAL[item[1]] });
+      }
+    });
+
+    // 고양이들 깨우기/재우기
+    function setCatsAwake(awake) {
+      cats.forEach(function (cat) {
+        drawSprite(cat.el, cat.grid, cat.pal, awake);
+      });
+    }
+
+    // 창밖의 비와 멀리 보이는 불빛
+    function makeRain() {
+      const box = document.getElementById("window");
+
+      for (let i = 0; i < 40; i++) {
+        const drop = document.createElement("div");
+        drop.className = "drop";
+        drop.style.left = Math.random() * 100 + "%";
+        drop.style.animationDuration = 0.5 + Math.random() * 0.5 + "s";
+        drop.style.animationDelay = -Math.random() + "s";
+        box.appendChild(drop);
+      }
+
+      for (let i = 0; i < 14; i++) {
+        const light = document.createElement("div");
+        light.className = "light";
+        light.style.left = Math.random() * 96 + "%";
+        light.style.bottom = Math.random() * 9 + 1 + "cqw";
+        light.style.animationDelay = -Math.random() * 3 + "s";
+        box.appendChild(light);
+      }
+    }
+
+    makeRain();
+
+    // ---------- 포모도로 타이머 ----------
+    const DURATIONS = { focus: 25 * 60, rest: 5 * 60 };  // 초 단위 (시간을 바꾸려면 여기를 고치세요)
+
+    let mode = "focus";                  // "focus" 또는 "rest"
+    let remaining = DURATIONS.focus;     // 남은 초
+    let endTime = null;                  // 끝나는 시각
+    let timerId = null;                  // 돌아가는 중이면 값이 있어요
+    let done = 0;                        // 완료한 집중 횟수
+
+    const timeEl = document.getElementById("time");
+    const statusEl = document.getElementById("status");
+    const startBtn = document.getElementById("startBtn");
+    const doneEl = document.getElementById("done");
+    const tabFocus = document.getElementById("tabFocus");
+    const tabBreak = document.getElementById("tabBreak");
+
+    // 초를 "25:00" 모양으로 바꾸기
+    function format(seconds) {
+      const m = String(Math.floor(seconds / 60)).padStart(2, "0");
+      const s = String(seconds % 60).padStart(2, "0");
+      return m + ":" + s;
+    }
+
+    // 화면 갱신
+    function render() {
+      const label = mode === "focus" ? "집중" : "휴식";
+
+      timeEl.textContent = format(remaining);
+      document.title = format(remaining) + " · " + label;
+      doneEl.textContent = done;
+      startBtn.textContent = timerId ? "일시정지" : "시작";
+      tabFocus.classList.toggle("active", mode === "focus");
+      tabBreak.classList.toggle("active", mode === "rest");
+
+      if (mode === "focus") {
+        statusEl.textContent = timerId ? "고양이들이 조용히 자고 있어요" : "집중할 준비 됐나요?";
+      } else {
+        statusEl.textContent = "휴식 시간! 고양이들이 일어났어요";
+      }
+    }
+
+    function stopTimer() {
+      if (timerId) {
+        clearInterval(timerId);
+        timerId = null;
+      }
+    }
+
+    // 모드 바꾸기 (집중 <-> 휴식)
+    function setMode(newMode) {
+      stopTimer();
+      mode = newMode;
+      remaining = DURATIONS[mode];
+      setCatsAwake(mode === "rest");
+      render();
+    }
+
+    // 시작 / 일시정지
+    function toggleTimer() {
+      if (timerId) {
+        remaining = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
+        stopTimer();
+      } else {
+        // 끝나는 시각을 기록해 두면 다른 탭을 봐도 시간이 정확해요
+        endTime = Date.now() + remaining * 1000;
+        timerId = setInterval(tick, 250);
+      }
+      render();
+    }
+
+    // 0.25초마다 남은 시간 확인
+    function tick() {
+      remaining = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
+      render();
+
+      if (remaining <= 0) {
+        finish();
+      }
+    }
+
+    // 시간이 다 됐을 때
+    function finish() {
+      beep();
+
+      if (mode === "focus") {
+        done = done + 1;
+        setMode("rest");
+      } else {
+        setMode("focus");
+      }
+    }
+
+    // 알림음 (파일 없이 브라우저가 직접 소리를 만들어요)
+    function beep() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+
+        [660, 880].forEach(function (freq, i) {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "square";
+          osc.frequency.value = freq;
+          gain.gain.value = 0.05;
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.25);
+          osc.stop(ctx.currentTime + i * 0.25 + 0.2);
+        });
+      } catch (error) {
+        // 소리를 낼 수 없어도 타이머는 계속돼요
+      }
+    }
+
+    startBtn.addEventListener("click", toggleTimer);
+    document.getElementById("resetBtn").addEventListener("click", function () { setMode(mode); });
+    tabFocus.addEventListener("click", function () { setMode("focus"); });
+    tabBreak.addEventListener("click", function () { setMode("rest"); });
+
+    setCatsAwake(false);  // 처음에는 고양이들이 자고 있어요
+    render();
+  </script>
+</body>
+</html>
