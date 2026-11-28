@@ -179,15 +179,9 @@
     </section>
 
     <section class="radio">
-      
       <div class="row">
-        <button class="snd" id="sndRain" type="button" aria-pressed="false">빗소리</button>
-        <button class="snd" id="sndWhite" type="button" aria-pressed="false">백색소음</button>
-        <button class="snd" id="sndBrown" type="button" aria-pressed="false">브라운</button>
-      </div>
-      <div class="yt-row">
-        <input class="yt-in" id="ytInput" type="text" placeholder="유튜브 링크 붙여넣기" aria-label="유튜브 링크">
-        <button class="snd yt-btn" id="ytBtn" type="button">재생</button>
+        <button class="snd" id="lofiBtn" type="button">로파이 재생</button>
+        <button class="snd" id="nextBtn" type="button">다음 곡</button>
       </div>
       <input class="vol" id="vol" type="range" min="0" max="100" value="40" aria-label="소리 크기">
     </section>
@@ -195,6 +189,7 @@
     <div class="shade"></div>
   </div>
 
+  <script src="playlist.js"></script>
   <div class="yt-wrap"><div id="ytBox"></div></div>
 
   <script>
@@ -478,132 +473,15 @@
     tabFocus50.addEventListener("click", function () { focusMinutes = 50; setMode("focus"); });
     tabBreak.addEventListener("click", function () { setMode("rest"); });
 
-    // ---------- 소리 (빗소리 / 백색소음 / 브라운 노이즈) ----------
-    let audioCtx = null;
-    let master = null;                                  // 전체 볼륨을 담당해요
+    // ---------- 로파이 라디오 (저장해 둔 영상 중 랜덤 재생) ----------
     let volume = 0.4;
-    const playing = {};                                 // 지금 켜져 있는 소리들
-    const LEVEL = { rain: 0.8, white: 0.3, brown: 1.0 };  // 소리별 기본 크기
+    const lofiBtn = document.getElementById("lofiBtn");
+    const nextBtn = document.getElementById("nextBtn");
 
-    // 소리를 낼 준비 (버튼을 누른 뒤에만 켜져요)
-    function getAudio() {
-      if (!audioCtx) {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        audioCtx = new AudioCtx();
-        master = audioCtx.createGain();
-        master.gain.value = volume;
-        master.connect(audioCtx.destination);
-      }
-      if (audioCtx.state === "suspended") audioCtx.resume();
-      return audioCtx;
-    }
-
-    // 3초짜리 노이즈 만들기 (brown이 true면 낮고 부드러운 웅웅 소리)
-    function makeNoise(ctx, brown) {
-      const length = ctx.sampleRate * 3;
-      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      let last = 0;
-
-      for (let i = 0; i < length; i++) {
-        const white = Math.random() * 2 - 1;
-
-        if (brown) {
-          last = (last + 0.02 * white) / 1.02;
-          data[i] = last * 3.5;
-        } else {
-          data[i] = white;
-        }
-      }
-      return buffer;
-    }
-
-    // 소리 켜기 (서서히 커져요)
-    function startSound(kind) {
-      const ctx = getAudio();
-      const source = ctx.createBufferSource();
-      source.buffer = makeNoise(ctx, kind === "brown");
-      source.loop = true;
-
-      const gain = ctx.createGain();
-      gain.gain.value = 0;
-
-      if (kind === "rain") {
-        // 빗소리: 노이즈에서 너무 낮거나 높은 소리를 깎아내요
-        const high = ctx.createBiquadFilter();
-        high.type = "highpass";
-        high.frequency.value = 900;
-        const low = ctx.createBiquadFilter();
-        low.type = "lowpass";
-        low.frequency.value = 7000;
-        source.connect(high);
-        high.connect(low);
-        low.connect(gain);
-      } else {
-        source.connect(gain);
-      }
-
-      gain.connect(master);
-      source.start();
-      gain.gain.setTargetAtTime(LEVEL[kind], ctx.currentTime, 0.4);
-      playing[kind] = { source: source, gain: gain };
-    }
-
-    // 소리 끄기 (서서히 작아져요)
-    function stopSound(kind) {
-      const sound = playing[kind];
-      sound.gain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.2);
-      sound.source.stop(audioCtx.currentTime + 1);
-      delete playing[kind];
-    }
-
-    // 버튼을 누르면 켜고 끄기
-    function toggleSound(kind, button) {
-      if (playing[kind]) {
-        stopSound(kind);
-      } else {
-        startSound(kind);
-      }
-
-      const isOn = Boolean(playing[kind]);
-      button.classList.toggle("on", isOn);
-      button.setAttribute("aria-pressed", String(isOn));
-    }
-
-    document.getElementById("sndRain").addEventListener("click", function (e) { toggleSound("rain", e.currentTarget); });
-    document.getElementById("sndWhite").addEventListener("click", function (e) { toggleSound("white", e.currentTarget); });
-    document.getElementById("sndBrown").addEventListener("click", function (e) { toggleSound("brown", e.currentTarget); });
-
-    document.getElementById("vol").addEventListener("input", function (e) {
-      volume = e.target.value / 100;
-      if (master) master.gain.value = volume;
-      if (ytReady) ytPlayer.setVolume(Math.round(volume * 100));
-    });
-
-    // ---------- 유튜브 링크 재생 ----------
-    const ytInput = document.getElementById("ytInput");
-    const ytBtn = document.getElementById("ytBtn");
-    const YT_KEY = "pomodoro-cafe-yt";   // 마지막 링크를 저장해 두는 이름
-
-    let ytPlayer = null;     // 유튜브 플레이어
-    let ytReady = false;     // 플레이어가 준비됐는지
-    let ytLoading = false;   // 유튜브 도구를 불러오는 중인지
-    let ytPlaying = false;   // 재생 중인지
-    let ytCurrent = null;    // 지금 불러온 영상 ID
-    let ytWanted = null;     // 틀고 싶은 영상 ID
-
-    // 저장해 둔 링크가 있으면 칸에 채우기
-    try {
-      const saved = localStorage.getItem(YT_KEY);
-      if (saved) ytInput.value = saved;
-    } catch (error) {
-      // 저장소를 못 써도 괜찮아요
-    }
-
-    // 링크에서 영상 ID 뽑기 (youtu.be, watch?v=, live, shorts 링크를 지원해요)
+    // playlist.js에 적어 둔 링크에서 영상 ID 뽑기
     function getVideoId(link) {
       try {
-        const url = new URL(link.trim());
+        const url = new URL(String(link).trim());
         let id = null;
 
         if (url.hostname.includes("youtu.be")) {
@@ -623,9 +501,41 @@
       }
     }
 
-    function updateYtButton() {
-      ytBtn.textContent = ytPlaying ? "정지" : "재생";
-      ytBtn.classList.toggle("on", ytPlaying);
+    const links = typeof PLAYLIST === "undefined" ? [] : PLAYLIST;
+    const videoIds = links.map(getVideoId).filter(Boolean);
+
+    let ytPlayer = null;     // 유튜브 플레이어
+    let ytReady = false;     // 플레이어가 준비됐는지
+    let ytLoading = false;   // 유튜브 도구를 불러오는 중인지
+    let ytPlaying = false;   // 재생 중인지
+    let ytCurrent = null;    // 지금 불러온 영상 ID
+    let ytErrors = 0;        // 연속으로 재생에 실패한 횟수
+
+    // 방금 튼 영상을 빼고 랜덤으로 하나 고르기
+    function pickRandom(excludeId) {
+      let candidates = videoIds.filter(function (id) { return id !== excludeId; });
+      if (candidates.length === 0) candidates = videoIds;
+      return candidates[Math.floor(Math.random() * candidates.length)];
+    }
+
+    function updateButton() {
+      lofiBtn.textContent = ytPlaying ? "로파이 정지" : "로파이 재생";
+      lofiBtn.classList.toggle("on", ytPlaying);
+    }
+
+    // 영상 하나 틀기
+    function startVideo(id) {
+      ytCurrent = id;
+
+      if (ytPlayer && ytReady) {
+        ytPlayer.loadVideoById(id);
+        ytPlayer.setVolume(Math.round(volume * 100));
+      } else if (!ytPlayer && !ytLoading) {
+        ytLoading = true;
+        const tag = document.createElement("script");
+        tag.src = "https://www.youtube.com/iframe_api";
+        document.head.appendChild(tag);
+      }
     }
 
     // 유튜브 도구가 준비되면 플레이어 만들기
@@ -633,7 +543,7 @@
       ytPlayer = new YT.Player("ytBox", {
         width: 200,
         height: 200,
-        videoId: ytWanted,
+        videoId: ytCurrent,
         playerVars: { playsinline: 1, controls: 0, rel: 0 },
         events: {
           onReady: function (e) {
@@ -643,65 +553,61 @@
           },
           onStateChange: function (e) {
             ytPlaying = e.data === 1 || e.data === 3;  // 1 재생 중, 3 불러오는 중
-            updateYtButton();
-          },
-          onError: function (e) {
-            ytPlaying = false;
-            ytCurrent = null;
-            updateYtButton();
+            if (e.data === 1) ytErrors = 0;
+            updateButton();
 
-            if (e.data === 101 || e.data === 150) {
-              alert("이 영상은 퍼가기가 막혀 있어요. 다른 영상으로 해 보세요.");
+            if (e.data === 0) {                        // 영상이 끝나면 다른 영상으로
+              startVideo(pickRandom(ytCurrent));
+            }
+          },
+          onError: function () {
+            ytErrors = ytErrors + 1;
+
+            if (ytErrors >= videoIds.length) {
+              ytPlaying = false;
+              ytErrors = 0;
+              updateButton();
+              alert("재생할 수 있는 영상이 없어요. playlist.js의 링크를 확인해 주세요.");
             } else {
-              alert("영상을 재생할 수 없어요. 다른 링크로 해 보세요.");
+              startVideo(pickRandom(ytCurrent));       // 안 되는 영상은 건너뛰어요
             }
           }
         }
       });
     };
 
-    // 재생 / 정지 버튼
-    function toggleYoutube() {
-      if (ytPlaying) {
-        ytPlayer.pauseVideo();
-        return;
+    // 영상이 하나도 없을 때
+    function hasVideos() {
+      if (videoIds.length === 0) {
+        alert("playlist.js에 로파이 영상 링크를 넣어 주세요.");
+        return false;
       }
-
-      const id = getVideoId(ytInput.value);
-
-      if (!id) {
-        alert("유튜브 링크를 확인해 주세요. 예: https://www.youtube.com/watch?v=...");
-        return;
-      }
-
-      try {
-        localStorage.setItem(YT_KEY, ytInput.value.trim());
-      } catch (error) {
-        // 저장에 실패해도 재생은 돼요
-      }
-
-      ytWanted = id;
-
-      if (ytPlayer && ytReady) {
-        if (ytCurrent === id) {
-          ytPlayer.playVideo();
-        } else {
-          ytPlayer.loadVideoById(id);
-        }
-        ytPlayer.setVolume(Math.round(volume * 100));
-      } else if (!ytPlayer && !ytLoading) {
-        ytLoading = true;
-        const tag = document.createElement("script");
-        tag.src = "https://www.youtube.com/iframe_api";
-        document.head.appendChild(tag);
-      }
-
-      ytCurrent = id;
+      return true;
     }
 
-    ytBtn.addEventListener("click", toggleYoutube);
-    ytInput.addEventListener("keydown", function (e) {
-      if (e.key === "Enter") toggleYoutube();
+    // 재생 / 정지 버튼
+    lofiBtn.addEventListener("click", function () {
+      if (!hasVideos()) return;
+
+      if (ytPlaying) {
+        ytPlayer.pauseVideo();
+      } else if (ytPlayer && ytReady && ytCurrent) {
+        ytPlayer.playVideo();                          // 멈췄던 영상을 이어서
+      } else {
+        startVideo(pickRandom(null));
+      }
+    });
+
+    // 다음 곡 버튼
+    nextBtn.addEventListener("click", function () {
+      if (!hasVideos()) return;
+      startVideo(pickRandom(ytCurrent));
+    });
+
+    // 볼륨
+    document.getElementById("vol").addEventListener("input", function (e) {
+      volume = e.target.value / 100;
+      if (ytReady) ytPlayer.setVolume(Math.round(volume * 100));
     });
 
     setCatsAwake(false);  // 처음에는 고양이들이 자고 있어요
