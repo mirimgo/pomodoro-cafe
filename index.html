@@ -136,9 +136,10 @@
     <div class="steam"><span></span><span></span><span></span></div>
 
     <section class="board">
-      <p class="b-title">비 오는 밤 카페 · 집중 메뉴</p>
+      <p class="b-title">야옹! 오늘은 무엇을 하실 건가요?</p>
       <div class="tabs">
-        <button class="px-btn tab" id="tabFocus" type="button">집중 25분</button>
+        <button class="px-btn tab" id="tabFocus25" type="button">집중 25분</button>
+        <button class="px-btn tab" id="tabFocus50" type="button">집중 50분</button>
         <button class="px-btn tab" id="tabBreak" type="button">휴식 5분</button>
       </div>
       <div class="time" id="time">25:00</div>
@@ -310,10 +311,12 @@
     makeRain();
 
     // ---------- 포모도로 타이머 ----------
-    const DURATIONS = { focus: 25 * 60, rest: 5 * 60 };  // 초 단위 (시간을 바꾸려면 여기를 고치세요)
+    const REST_FOR = { 25: 5, 50: 10 };  // 집중 시간(분) : 그때의 휴식 시간(분)
+    let focusMinutes = 25;               // 지금 선택한 집중 시간(분)
+    function durationOf(m) { return (m === "focus" ? focusMinutes : REST_FOR[focusMinutes]) * 60; }
 
     let mode = "focus";                  // "focus" 또는 "rest"
-    let remaining = DURATIONS.focus;     // 남은 초
+    let remaining = durationOf("focus");     // 남은 초
     let endTime = null;                  // 끝나는 시각
     let timerId = null;                  // 돌아가는 중이면 값이 있어요
     let done = 0;                        // 완료한 집중 횟수
@@ -322,7 +325,8 @@
     const statusEl = document.getElementById("status");
     const startBtn = document.getElementById("startBtn");
     const doneEl = document.getElementById("done");
-    const tabFocus = document.getElementById("tabFocus");
+    const tabFocus25 = document.getElementById("tabFocus25");
+    const tabFocus50 = document.getElementById("tabFocus50");
     const tabBreak = document.getElementById("tabBreak");
 
     // 초를 "25:00" 모양으로 바꾸기
@@ -340,7 +344,9 @@
       document.title = format(remaining) + " · " + label;
       doneEl.textContent = done;
       startBtn.textContent = timerId ? "일시정지" : "시작";
-      tabFocus.classList.toggle("active", mode === "focus");
+      tabFocus25.classList.toggle("active", mode === "focus" && focusMinutes === 25);
+      tabFocus50.classList.toggle("active", mode === "focus" && focusMinutes === 50);
+      tabBreak.textContent = "휴식 " + REST_FOR[focusMinutes] + "분";
       tabBreak.classList.toggle("active", mode === "rest");
 
       if (mode === "focus") {
@@ -361,7 +367,7 @@
     function setMode(newMode) {
       stopTimer();
       mode = newMode;
-      remaining = DURATIONS[mode];
+      remaining = durationOf(mode);
       setCatsAwake(mode === "rest");
       render();
     }
@@ -425,7 +431,8 @@
 
     startBtn.addEventListener("click", toggleTimer);
     document.getElementById("resetBtn").addEventListener("click", function () { setMode(mode); });
-    tabFocus.addEventListener("click", function () { setMode("focus"); });
+    tabFocus25.addEventListener("click", function () { focusMinutes = 25; setMode("focus"); });
+    tabFocus50.addEventListener("click", function () { focusMinutes = 50; setMode("focus"); });
     tabBreak.addEventListener("click", function () { setMode("rest"); });
 
     setCatsAwake(false);  // 처음에는 고양이들이 자고 있어요
