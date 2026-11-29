@@ -201,6 +201,19 @@
     }
     @media (prefers-reduced-motion: reduce) { .sprite svg { animation: none !important; } }
 
+    /* 천장 조명 숨쉬기 */
+    .lamp::after { animation: glow var(--glow, 10s) ease-in-out var(--glow-delay, 0s) infinite; }
+    .lamp b { animation: shade var(--glow, 10s) ease-in-out var(--glow-delay, 0s) infinite; }
+    @keyframes glow {
+      0%, 100% { opacity: .65; }
+      50% { opacity: 1; }
+    }
+    @keyframes shade {
+      0%, 100% { filter: brightness(.94); }
+      50% { filter: brightness(1.05); }
+    }
+    @media (prefers-reduced-motion: reduce) { .lamp::after, .lamp b { animation: none; } }
+
     /* 밤 분위기 그림자 */
     .shade {
       left: 0; top: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none;
@@ -216,9 +229,9 @@
     <div class="window" id="window"><i class="mullion v"></i><i class="mullion h"></i></div>
     <div class="sill"></div>
 
-    <div class="lamp" style="left: 16cqw; --h: 6cqw;"><b></b></div>
-    <div class="lamp" style="left: 40cqw; --h: 10cqw;"><b></b></div>
-    <div class="lamp" style="left: 53cqw; --h: 4cqw;"><b></b></div>
+    <div class="lamp" style="left: 16cqw; --h: 6cqw; --glow: 9s; --glow-delay: -2s;"><b></b></div>
+    <div class="lamp" style="left: 40cqw; --h: 10cqw; --glow: 12s; --glow-delay: -7s;"><b></b></div>
+    <div class="lamp" style="left: 53cqw; --h: 4cqw; --glow: 15s; --glow-delay: -4s;"><b></b></div>
 
     <div class="steam"><span></span><span></span><span></span></div>
 
