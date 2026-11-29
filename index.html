@@ -173,6 +173,34 @@
 
     .bar.future .d { opacity: .4; }
 
+    /* 창밖 구름 */
+    .cloud {
+      position: absolute; left: 0; z-index: 0; opacity: .7; pointer-events: none;
+      animation: drift linear infinite; will-change: transform;
+    }
+    .cloud svg { display: block; width: 100%; height: auto; }
+    @keyframes drift {
+      from { transform: translateX(-20cqw); }
+      to { transform: translateX(48cqw); }
+    }
+    @media (prefers-reduced-motion: reduce) { .cloud { animation: none; } }
+
+    /* 고양이 움직임 */
+    .sprite.asleep svg { animation: breathe 4.2s ease-in-out var(--d, 0s) infinite; transform-origin: 50% 100%; }
+    .stage.paused .sprite.asleep svg { animation-play-state: paused; }
+    .sprite.stretch svg { animation: stretch 1.3s ease-out var(--sd, 0s) both; transform-origin: 50% 100%; }
+    @keyframes breathe {
+      0%, 100% { transform: scale(1, 1); }
+      50% { transform: scale(1.012, 1.03); }
+    }
+    @keyframes stretch {
+      0% { transform: scale(1, 1); }
+      25% { transform: scale(1.1, .88); }
+      60% { transform: scale(.92, 1.14); }
+      100% { transform: scale(1, 1); }
+    }
+    @media (prefers-reduced-motion: reduce) { .sprite svg { animation: none !important; } }
+
     /* 밤 분위기 그림자 */
     .shade {
       left: 0; top: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none;
@@ -373,8 +401,8 @@
         const drop = document.createElement("div");
         drop.className = "drop";
         drop.style.left = Math.random() * 100 + "%";
-        drop.style.animationDuration = 0.5 + Math.random() * 0.5 + "s";
-        drop.style.animationDelay = -Math.random() + "s";
+        drop.style.animationDuration = 1.3 + Math.random() * 0.8 + "s";
+        drop.style.animationDelay = -Math.random() * 2 + "s";
         box.appendChild(drop);
       }
 
@@ -388,7 +416,50 @@
       }
     }
 
+    // 구름 도트 그림 (a 구름 색, b 윗부분의 밝은 색)
+    const CLOUD_PAL = { a: "#222b58", b: "#2d386b" };
+    const CLOUD_1 = [
+      "......bbbb..........",
+      "....bbaaaabb..bbb...",
+      "..bbaaaaaaaabbaaabb.",
+      ".baaaaaaaaaaaaaaaaab",
+      "aaaaaaaaaaaaaaaaaaaa",
+      ".aaaaaaaaaaaaaaaaaa."
+    ];
+    const CLOUD_2 = [
+      "....bbb.......",
+      "..bbaaabb.bb..",
+      ".baaaaaaabaab.",
+      "aaaaaaaaaaaaaa",
+      ".aaaaaaaaaaaa."
+    ];
+
+    // 구름 만들기: [그림, 폭, 위에서 떨어진 거리, 창문을 건너는 데 걸리는 시간(초)]
+    function makeClouds() {
+      const box = document.getElementById("window");
+      const clouds = [
+        [CLOUD_1, 16, 2, 150],
+        [CLOUD_2, 11, 6.5, 210],
+        [CLOUD_1, 13, 4.5, 260]
+      ];
+
+      clouds.forEach(function (cloud) {
+        const rows = cloud[0].map(function (row) {
+          return row.padEnd(cloud[0][0].length, ".").slice(0, cloud[0][0].length);
+        });
+        const el = document.createElement("div");
+        el.className = "cloud";
+        el.style.width = cloud[1] + "cqw";
+        el.style.top = cloud[2] + "cqw";
+        el.style.animationDuration = cloud[3] + "s";
+        el.style.animationDelay = -Math.random() * cloud[3] + "s";
+        drawSprite(el, rows, CLOUD_PAL, true);
+        box.insertBefore(el, box.firstChild);  // 빗줄기와 창틀 뒤쪽에 놓아요
+      });
+    }
+
     makeRain();
+    makeClouds();
 
     // ---------- 집중 기록 (localStorage) ----------
     // 저장 모양: { version: 1, days: { "2026-11-30": { sessions, focusMin, breakMin, entries: [...] } } }
@@ -515,6 +586,243 @@
       }
     }, 30000);
 
+    // ---------- 고양이 애니메이션 (타이머 상태와 연동) ----------
+    let catEvent = null;       // 방금 일어난 일: "focusDone" | "longFocusDone" | "restDone" | null
+    let catsAsleep = false;    // 고양이들이 자고 있는지
+    const catTimers = [];      // 잠들기, 기지개 등 진행 중인 예약들
+    const lifeTimers = [];     // 휴식 중 가끔 하는 행동 예약들 (일시정지하면 멈춰요)
+
+    cats.forEach(function (cat) {
+      cat.awake = true;
+      cat.look = 0;                           // -1 왼쪽, 1 오른쪽을 봐요
+      cat.yawn = false;
+      cat.tail = false;
+      cat.hasTail = cat.grid === CAT_SIT;     // 꼬리가 그려진 고양이만 꼬리를 흔들어요
+    });
+
+    const hopCat = cats.find(function (cat) { return cat.hasTail; });  // 50분 완료 때 내려올 고양이
+    let hopCatDown = false;
+
+    function later(fn, ms) { catTimers.push(setTimeout(fn, ms)); }
+    function lifeLater(fn, ms) { lifeTimers.push(setTimeout(fn, ms)); }
+
+    // ----- 도트 그림을 살짝 바꾸는 도우미들 (원래 그림은 그대로예요) -----
+    function setChar(row, index, ch) {
+      return row.slice(0, index) + ch + row.slice(index + 1);
+    }
+
+    // 눈을 옆으로 한 칸 옮기기 (dx: -1 왼쪽, 1 오른쪽)
+    function shiftEyes(rows, dx) {
+      return rows.map(function (row) {
+        if (row.indexOf("y") === -1) return row;
+        const arr = row.split("");
+        const eyes = [];
+        arr.forEach(function (c, i) { if (c === "y") eyes.push(i); });
+        if (dx > 0) eyes.reverse();
+
+        eyes.forEach(function (i) {
+          const next = arr[i + dx];
+          if (next && next !== "." && next !== "y" && next !== "p") {
+            arr[i + dx] = "y";
+            arr[i] = next;
+          }
+        });
+        return arr.join("");
+      });
+    }
+
+    // 코 바로 아래를 입으로 바꾸기 (하품)
+    function openMouth(rows) {
+      const r = rows.findIndex(function (row) { return row.indexOf("pp") !== -1; });
+      if (r === -1 || !rows[r + 1]) return rows;
+
+      const copy = rows.slice();
+      const c = rows[r].indexOf("pp");
+      let line = copy[r + 1];
+      [c, c + 1].forEach(function (i) {
+        if (line[i] && line[i] !== ".") line = setChar(line, i, "m");
+      });
+      copy[r + 1] = line;
+      return copy;
+    }
+
+    // 꼬리 끝을 위로 (꼬리 흔들기)
+    function raiseTail(rows) {
+      const copy = rows.slice();
+      copy[8] = setChar(copy[8], 15, "k");
+      copy[10] = setChar(copy[10], 15, ".");
+      return copy;
+    }
+
+    // 고양이의 지금 상태대로 그림 다시 그리기
+    function paintCat(cat) {
+      let rows = cat.grid;
+      if (cat.look) rows = shiftEyes(rows, cat.look);
+      if (cat.yawn) rows = openMouth(rows);
+      if (cat.tail && cat.hasTail) rows = raiseTail(rows);
+
+      const pal = Object.assign({ m: "#7a1f2b" }, cat.pal);
+      drawSprite(cat.el, rows, pal, cat.awake && !cat.yawn);
+    }
+
+    // ----- 깨우기 / 재우기 -----
+    // 모두 눈을 뜨기 (stretch가 true면 기지개를 켠 다음에 눈을 뜨고 둘러봐요)
+    function wakeCats(stretch) {
+      catsAsleep = false;
+
+      cats.forEach(function (cat, i) {
+        cat.el.classList.remove("asleep", "stretch");
+
+        if (!stretch) {
+          cat.awake = true;
+          paintCat(cat);
+          return;
+        }
+
+        cat.awake = false;                    // 기지개를 켜는 동안은 눈을 꼭 감아요
+        cat.el.style.setProperty("--sd", i * 0.15 + "s");
+        cat.el.classList.add("stretch");
+        paintCat(cat);
+
+        later(function () {
+          cat.el.classList.remove("stretch");
+          cat.awake = true;
+          cat.look = i % 2 === 0 ? -1 : 1;    // 눈을 뜨고 주변을 둘러봐요
+          paintCat(cat);
+
+          later(function () {
+            cat.look = 0;
+            paintCat(cat);
+          }, 900);
+        }, 1400 + i * 150);
+      });
+    }
+
+    // 하나씩 차례로 잠들기
+    function catsFallAsleep() {
+      catsAsleep = true;
+
+      cats.forEach(function (cat, i) {
+        later(function () {
+          cat.awake = false;
+          cat.el.style.setProperty("--d", i * 0.7 + "s");   // 숨 쉬는 타이밍을 조금씩 다르게
+          cat.el.classList.add("asleep");
+          paintCat(cat);
+        }, 300 + i * 500);
+      });
+    }
+
+    // ----- 휴식 중에 가끔 하는 행동 (눈 굴리기, 하품, 꼬리 흔들기) -----
+    function scheduleCatAction() {
+      lifeLater(doCatAction, 4000 + Math.random() * 6000);
+    }
+
+    function doCatAction() {
+      const cat = cats[Math.floor(Math.random() * cats.length)];
+      const actions = cat.hasTail ? ["look", "yawn", "tail"] : ["look", "yawn"];
+      const action = actions[Math.floor(Math.random() * actions.length)];
+
+      if (action === "look") {
+        cat.look = Math.random() < 0.5 ? -1 : 1;
+        paintCat(cat);
+        lifeLater(function () { cat.look = 0; paintCat(cat); }, 900);
+      } else if (action === "yawn") {
+        cat.yawn = true;
+        paintCat(cat);
+        lifeLater(function () { cat.yawn = false; paintCat(cat); }, 1400);
+      } else {
+        [0, 300, 600, 900].forEach(function (ms, i) {
+          lifeLater(function () { cat.tail = i % 2 === 0; paintCat(cat); }, ms);
+        });
+      }
+
+      scheduleCatAction();
+    }
+
+    function stopCatLife() {
+      lifeTimers.forEach(clearTimeout);
+      lifeTimers.length = 0;
+
+      cats.forEach(function (cat) {
+        if (cat.look || cat.yawn || cat.tail) {
+          cat.look = 0;
+          cat.yawn = false;
+          cat.tail = false;
+          paintCat(cat);
+        }
+      });
+    }
+
+    // ----- 50분 집중 완료 보상: 치즈냥이 테이블에서 바닥으로 폴짝 -----
+    function hopDown() {
+      if (hopCatDown) return;
+      hopCatDown = true;
+
+      hopCat.el.animate([
+        { transform: "translate(0, 0)" },
+        { transform: "translate(-2.5cqw, -4cqw)", offset: 0.35 },
+        { transform: "translate(-7cqw, 2cqw)", offset: 0.7 },
+        { transform: "translate(-11.5cqw, 11.5cqw)" }
+      ], { duration: 1500, easing: "ease-in-out", fill: "forwards" });
+    }
+
+    function hopUp() {
+      if (!hopCatDown) return;
+      hopCatDown = false;
+
+      const anim = hopCat.el.animate([
+        { transform: "translate(-11.5cqw, 11.5cqw)" },
+        { transform: "translate(-7cqw, 2cqw)", offset: 0.3 },
+        { transform: "translate(-2.5cqw, -4cqw)", offset: 0.65 },
+        { transform: "translate(0, 0)" }
+      ], { duration: 1300, easing: "ease-in-out", fill: "forwards" });
+
+      anim.onfinish = function () {
+        hopCat.el.getAnimations().forEach(function (a) { a.cancel(); });
+      };
+    }
+
+    // ----- 타이머와 연결되는 부분 -----
+    // 모드가 바뀌었을 때 (집중 완료, 휴식 완료, 탭 전환, 리셋)
+    function updateCats() {
+      const event = catEvent;
+      catEvent = null;
+
+      catTimers.forEach(clearTimeout);
+      catTimers.length = 0;
+      stopCatLife();
+      stage.classList.remove("paused");
+
+      if (event === "focusDone" || event === "longFocusDone") {
+        wakeCats(true);
+        if (event === "longFocusDone") hopDown();
+      } else if (event === "restDone") {
+        wakeCats(false);
+        hopUp();
+      } else {
+        wakeCats(false);
+        if (mode === "focus") hopUp();
+      }
+    }
+
+    // 일시정지: 숨쉬기와 휴식 행동이 그 자리에서 멈춰요
+    function catsPause() {
+      stage.classList.add("paused");
+      stopCatLife();
+    }
+
+    // 시작 / 다시 시작
+    function catsStart() {
+      stage.classList.remove("paused");
+
+      if (mode === "focus") {
+        hopUp();
+        if (!catsAsleep) catsFallAsleep();
+      } else {
+        scheduleCatAction();
+      }
+    }
+
     // ---------- 포모도로 타이머 ----------
     const REST_FOR = { 25: 5, 50: 10 };  // 집중 시간(분) : 그때의 휴식 시간(분)
     let focusMinutes = 25;               // 지금 선택한 집중 시간(분)
@@ -574,7 +882,7 @@
       stopTimer();
       mode = newMode;
       remaining = durationOf(mode);
-      setCatsAwake(mode === "rest");
+      updateCats();
       render();
     }
 
@@ -583,10 +891,12 @@
       if (timerId) {
         remaining = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
         stopTimer();
+        catsPause();
       } else {
         // 끝나는 시각을 기록해 두면 다른 탭을 봐도 시간이 정확해요
         endTime = Date.now() + remaining * 1000;
         timerId = setInterval(tick, 250);
+        catsStart();
       }
       render();
     }
@@ -610,9 +920,11 @@
       if (mode === "focus") {
         saveRecord("focus", focusMinutes, endedAt);
         done = getDay(todayKey()).sessions;
+        catEvent = focusMinutes === 50 ? "longFocusDone" : "focusDone";
         setMode("rest");
       } else {
         saveRecord("rest", REST_FOR[focusMinutes], endedAt);
+        catEvent = "restDone";
         setMode("focus");
       }
 
@@ -784,7 +1096,7 @@
       if (ytReady) ytPlayer.setVolume(Math.round(volume * 100));
     });
 
-    setCatsAwake(false);  // 처음에는 고양이들이 자고 있어요
+    updateCats();  // 처음에는 고양이들이 눈을 뜨고 있어요
     render();
     renderRecord();
   </script>
