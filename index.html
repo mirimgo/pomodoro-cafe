@@ -141,6 +141,36 @@
     .yt-btn { flex: 0 0 5.5cqw; }
     .yt-wrap { position: fixed; right: 0; bottom: 0; width: 200px; height: 200px; opacity: .01; pointer-events: none; z-index: -1; }
 
+    /* 집중 기록판 */
+    .rec-toggle {
+      width: 100%; font: inherit; font-size: clamp(10px, 1.35cqw, 21px); color: #9fb0e8;
+      background: transparent; border: 0; cursor: pointer; padding: .3cqw 0;
+    }
+    .rec-toggle:hover { color: var(--ink); }
+    .rec-toggle:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+    .rec-n { color: var(--warm); }
+    .record {
+      display: grid; grid-template-columns: 1.25fr 1fr; gap: 1.2cqw; text-align: left;
+      margin-top: .8cqw; padding-top: .8cqw; border-top: .3cqw dashed #3f5a50;
+    }
+    .record[hidden] { display: none; }
+    .rec-lines p { margin: 0 0 .7cqw; font-size: clamp(9px, 1.2cqw, 19px); color: var(--ink); }
+    .rec-lines b { color: var(--warm); }
+    .dot { display: inline-block; width: .9cqw; height: .9cqw; margin-right: .6cqw; }
+    .dot.r { background: #e0513f; }
+    .dot.y { background: var(--warm); }
+    .dot.w { background: #ece6d8; }
+    .rec-graph { display: flex; align-items: flex-end; justify-content: space-between; height: 8cqw; }
+    .bar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; flex: 1; height: 100%; }
+    .bar i {
+      display: block; width: 1.6cqw; min-height: .3cqw;
+      background: repeating-linear-gradient(to top, var(--warm) 0 .6cqw, transparent .6cqw .8cqw);
+    }
+    .bar.today i { background: repeating-linear-gradient(to top, #8fe3b5 0 .6cqw, transparent .6cqw .8cqw); }
+    .bar .n { font-size: clamp(8px, .95cqw, 15px); color: #9fb0e8; margin-bottom: .2cqw; }
+    .bar .d { font-size: clamp(8px, .95cqw, 15px); color: var(--ink); margin-top: .3cqw; }
+    .bar.today .d { color: #8fe3b5; }
+
     /* 밤 분위기 그림자 */
     .shade {
       left: 0; top: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none;
@@ -175,7 +205,17 @@
         <button class="px-btn" id="startBtn" type="button">시작</button>
         <button class="px-btn sub" id="resetBtn" type="button">리셋</button>
       </div>
-      <p class="count">완료한 집중: <span id="done">0</span>번</p>
+      <button class="rec-toggle" id="recToggle" type="button" aria-expanded="false">
+        <span id="recSign">[+]</span> TODAY’S RECORD <span class="rec-n">(<span id="done">0</span>)</span>
+      </button>
+      <div class="record" id="record" hidden>
+        <div class="rec-lines">
+          <p><i class="dot r"></i>Completed <b id="recSessions">0</b> sessions</p>
+          <p><i class="dot y"></i>Focus time <b id="recFocus">0</b> min</p>
+          <p><i class="dot w"></i>Break time <b id="recBreak">0</b> min</p>
+        </div>
+        <div class="rec-graph" id="recGraph" aria-label="최근 7일 집중 횟수"></div>
+      </div>
     </section>
 
     <section class="radio">
@@ -348,16 +388,135 @@
 
     makeRain();
 
+    // ---------- 집중 기록 (localStorage) ----------
+    // 저장 모양: { version: 1, days: { "2026-11-30": { sessions, focusMin, breakMin, entries: [...] } } }
+    // 날짜별로 따로 저장하고, 지난 날짜는 지우지 않아요 (나중에 주간 통계에 쓸 수 있어요)
+    const RECORD_KEY = "pomodoro-cafe-records";
+    const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
+
+    // 날짜를 "2026-11-30" 모양으로 (내 컴퓨터 시간 기준)
+    function dateKey(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, "0");
+      const d = String(date.getDate()).padStart(2, "0");
+      return y + "-" + m + "-" + d;
+    }
+
+    function todayKey() {
+      return dateKey(new Date());
+    }
+
+    // 저장된 전체 기록 읽기
+    function loadRecords() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(RECORD_KEY));
+        if (saved && saved.days) return saved;
+      } catch (error) {
+        // 읽을 수 없으면 빈 기록으로 시작해요
+      }
+      return { version: 1, days: {} };
+    }
+
+    function saveRecords(records) {
+      try {
+        localStorage.setItem(RECORD_KEY, JSON.stringify(records));
+      } catch (error) {
+        // 저장에 실패해도 타이머는 계속돼요
+      }
+    }
+
+    function emptyDay() {
+      return { sessions: 0, focusMin: 0, breakMin: 0, entries: [] };
+    }
+
+    function getDay(key) {
+      return loadRecords().days[key] || emptyDay();
+    }
+
+    // 끝까지 채운 세션 하나를 기록해요 (같은 세션은 끝난 시각으로 확인해서 두 번 들어가지 않아요)
+    function saveRecord(type, minutes, endedAt) {
+      const records = loadRecords();
+      const key = todayKey();
+      const day = records.days[key] || emptyDay();
+
+      const already = day.entries.some(function (e) {
+        return e.end === endedAt && e.type === type;
+      });
+      if (already) return;
+
+      day.entries.push({ type: type, min: minutes, end: endedAt });
+
+      if (type === "focus") {
+        day.sessions += 1;
+        day.focusMin += minutes;
+      } else {
+        day.breakMin += minutes;
+      }
+
+      records.days[key] = day;
+      saveRecords(records);
+    }
+
+    // 기록판 그리기 (오늘 기록 + 최근 7일 막대그래프)
+    function renderRecord() {
+      const day = getDay(todayKey());
+      document.getElementById("recSessions").textContent = day.sessions;
+      document.getElementById("recFocus").textContent = day.focusMin;
+      document.getElementById("recBreak").textContent = day.breakMin;
+      document.getElementById("done").textContent = day.sessions;
+
+      const records = loadRecords();
+      const now = new Date();
+      const items = [];
+
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        const data = records.days[dateKey(d)];
+        items.push({ label: WEEK[d.getDay()], count: data ? data.sessions : 0, isToday: i === 0 });
+      }
+
+      const max = Math.max(4, ...items.map(function (item) { return item.count; }));
+      const bars = items.map(function (item) {
+        const blocks = Math.round((item.count / max) * 8);  // 막대는 도트 블록 단위로 쌓여요
+        return '<div class="bar' + (item.isToday ? " today" : "") + '">' +
+          '<span class="n">' + item.count + "</span>" +
+          '<i style="height:' + (blocks * 0.8) + 'cqw"></i>' +
+          '<span class="d">' + item.label + "</span></div>";
+      });
+      document.getElementById("recGraph").innerHTML = bars.join("");
+    }
+
+    // 기록판 접기/펼치기
+    document.getElementById("recToggle").addEventListener("click", function () {
+      const panel = document.getElementById("record");
+      const open = panel.hidden;
+      panel.hidden = !open;
+      document.getElementById("recSign").textContent = open ? "[-]" : "[+]";
+      this.setAttribute("aria-expanded", String(open));
+    });
+
+    // 날짜가 바뀌면(자정이 지나면) 새 날짜 기록으로 바꿔요
+    let shownDay = todayKey();
+    setInterval(function () {
+      if (todayKey() !== shownDay) {
+        shownDay = todayKey();
+        done = getDay(shownDay).sessions;
+        renderRecord();
+        render();
+      }
+    }, 30000);
+
     // ---------- 포모도로 타이머 ----------
     const REST_FOR = { 25: 5, 50: 10 };  // 집중 시간(분) : 그때의 휴식 시간(분)
     let focusMinutes = 25;               // 지금 선택한 집중 시간(분)
-    function durationOf(m) { return (m === "focus" ? focusMinutes : REST_FOR[focusMinutes]) * 60; }
+    const SECONDS_PER_MINUTE = location.search.includes("fast") ? 1 : 60;  // ?fast를 붙이면 테스트용으로 빨라져요
+    function durationOf(m) { return (m === "focus" ? focusMinutes : REST_FOR[focusMinutes]) * SECONDS_PER_MINUTE; }
 
     let mode = "focus";                  // "focus" 또는 "rest"
     let remaining = durationOf("focus");     // 남은 초
     let endTime = null;                  // 끝나는 시각
     let timerId = null;                  // 돌아가는 중이면 값이 있어요
-    let done = 0;                        // 완료한 집중 횟수
+    let done = getDay(todayKey()).sessions;  // 오늘 완료한 집중 횟수 (저장된 기록에서 불러와요)
 
     const timeEl = document.getElementById("time");
     const statusEl = document.getElementById("status");
@@ -437,12 +596,18 @@
     function finish() {
       beep();
 
+      const endedAt = endTime;  // 이번 세션이 끝난 시각 (같은 세션이 두 번 기록되지 않게 확인용)
+
       if (mode === "focus") {
-        done = done + 1;
+        saveRecord("focus", focusMinutes, endedAt);
+        done = getDay(todayKey()).sessions;
         setMode("rest");
       } else {
+        saveRecord("rest", REST_FOR[focusMinutes], endedAt);
         setMode("focus");
       }
+
+      renderRecord();
     }
 
     // 알림음 (파일 없이 브라우저가 직접 소리를 만들어요)
@@ -612,6 +777,7 @@
 
     setCatsAwake(false);  // 처음에는 고양이들이 자고 있어요
     render();
+    renderRecord();
   </script>
 </body>
 </html>
