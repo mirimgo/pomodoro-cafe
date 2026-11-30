@@ -1057,6 +1057,49 @@
       { ratio: 5.4, level: 0.25, decay: 0.18 }
     ];
 
+    // 컵을 테이블에 내려놓는 소리 "톡"
+    function playCupTap(ctx, out, t) {
+      // 몸통 소리: 짧고 둥근 소리 (음높이가 빠르게 내려가요)
+      const body = ctx.createOscillator();
+      const bodyGain = ctx.createGain();
+      body.type = "sine";
+      body.frequency.setValueAtTime(520, t);
+      body.frequency.exponentialRampToValueAtTime(300, t + 0.07);
+      bodyGain.gain.setValueAtTime(0.0001, t);
+      bodyGain.gain.linearRampToValueAtTime(0.3, t + 0.004);
+      bodyGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+      body.connect(bodyGain);
+      bodyGain.connect(out);
+      body.start(t);
+      body.stop(t + 0.18);
+
+      // 컵 바닥이 닿는 순간의 아주 짧은 마찰음
+      const length = Math.floor(ctx.sampleRate * 0.03);
+      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+      }
+      const click = ctx.createBufferSource();
+      click.buffer = buffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.value = 2800;
+      filter.Q.value = 1.2;
+      const clickGain = ctx.createGain();
+      clickGain.gain.value = 0.12;
+      click.connect(filter);
+      filter.connect(clickGain);
+      clickGain.connect(out);
+      click.start(t);
+
+      // 도자기가 살짝 울리는 소리
+      strike(ctx, out, t, 1450, [
+        { ratio: 1, level: 1, decay: 0.18 },
+        { ratio: 2.4, level: 0.3, decay: 0.08 }
+      ], 0.06);
+    }
+
     function playChime(kind) {
       const ctx = getChimeCtx();
       if (!ctx) return;
@@ -1070,9 +1113,7 @@
         strike(ctx, out, t, 1568, GLASS, 0.22);          // 띠링
         strike(ctx, out, t + 0.34, 2093, GLASS, 0.22);   // 띠링 (한 음 높게)
       } else {
-        strike(ctx, out, t, 2700, BELL, 0.16);           // 딸
-        strike(ctx, out, t + 0.07, 3100, BELL, 0.14);    // 랑
-        strike(ctx, out, t + 0.17, 2850, BELL, 0.1);     // 랑
+        playCupTap(ctx, out, t);                        // 톡
       }
     }
 
