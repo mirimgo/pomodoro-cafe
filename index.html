@@ -236,17 +236,17 @@
 
       .stage {
         width: 100vw; aspect-ratio: auto; height: auto; overflow: visible; background: var(--night);
-        display: flex; flex-direction: column; align-items: center; padding-bottom: 10vw;
+        display: flex; flex-direction: column; align-items: center; padding-bottom: 4vw;
       }
       .shade { height: 56.25cqw; }
 
       .board {
-        position: relative; left: auto; top: auto; width: 94cqw; margin-top: 59cqw; padding: 3.5cqw 4cqw;
+        position: relative; left: auto; top: auto; width: 94cqw; margin-top: 58cqw; padding: 3.5cqw 4cqw;
         border-width: 1.6cqw;
         box-shadow: 0 0 0 .8cqw var(--night), 1.2cqw 1.2cqw 0 .8cqw var(--night);
       }
       .b-title { font-size: 4.6cqw; padding-bottom: 2cqw; border-bottom-width: .6cqw; }
-      .tabs, .actions { gap: 2cqw; margin: 3cqw 0 2cqw; }
+      .tabs, .actions { gap: 2cqw; margin: 2.5cqw 0 1.5cqw; }
       .px-btn {
         font-size: 3.8cqw; padding: 3cqw 1.5cqw; border-width: .9cqw;
         box-shadow: inset .7cqw .7cqw 0 rgba(255, 255, 255, .4), inset -.7cqw -.7cqw 0 rgba(0, 0, 0, .25), 1cqw 1cqw 0 var(--night);
@@ -256,8 +256,8 @@
         box-shadow: inset .7cqw .7cqw 0 rgba(0, 0, 0, .3), inset -.7cqw -.7cqw 0 rgba(255, 255, 255, .2);
       }
       .px-btn.primary { font-size: 4.6cqw; padding: 3.4cqw; }
-      .time { font-size: 15cqw; margin: 4cqw 0 2cqw; text-shadow: .8cqw .8cqw 0 #0e1714; }
-      .status { font-size: 3.7cqw; margin-bottom: 3cqw; }
+      .time { font-size: 13cqw; margin: 3cqw 0 1.5cqw; text-shadow: .8cqw .8cqw 0 #0e1714; }
+      .status { font-size: 3.7cqw; margin-bottom: 2cqw; }
 
       .rec-toggle { font-size: 3.6cqw; padding: 2cqw 0; }
       .record { gap: 4cqw; margin-top: 2cqw; padding-top: 2.5cqw; border-top-width: .6cqw; }
@@ -268,7 +268,7 @@
       .bar .n, .bar .d { font-size: 3cqw; }
 
       .radio {
-        position: relative; left: auto; top: auto; width: 94cqw; margin-top: 5cqw; padding: 3cqw;
+        position: relative; left: auto; top: auto; width: 94cqw; margin-top: 4cqw; padding: 3cqw;
         border-width: 1.2cqw;
         box-shadow: 0 0 0 .6cqw var(--night), 1cqw 1cqw 0 .6cqw var(--night);
       }
@@ -276,6 +276,9 @@
       .snd { font-size: 3.7cqw; padding: 3cqw 1cqw; border-width: .8cqw; }
       .vol { margin-top: 3.5cqw; height: 7cqw; }
     }
+  /* 장면 상자: 항상 16:9 크기라서 바닥 기준 위치가 고정돼요 */
+    .scene { left: 0; top: 0; width: 100%; height: 56.25cqw; z-index: 3; pointer-events: none; }
+    .scene > * { position: absolute; }
   </style>
 </head>
 <body>
@@ -290,7 +293,7 @@
     <div class="lamp" style="left: 40cqw; --h: 10cqw; --glow: 12s; --glow-delay: -7s;"><b></b></div>
     <div class="lamp" style="left: 53cqw; --h: 4cqw; --glow: 15s; --glow-delay: -4s;"><b></b></div>
 
-    <div class="steam"><span></span><span></span><span></span></div>
+    <div class="scene" id="scene"><div class="steam"><span></span><span></span><span></span></div></div>
 
     <section class="board">
       <p class="b-title">야옹! 오늘은 무엇을 하실 건가요?</p>
@@ -448,7 +451,7 @@
       el.style.left = item[2] + "cqw";
       el.style.bottom = item[3] + "cqw";
       el.style.width = item[4] + "cqw";
-      stage.appendChild(el);
+      document.getElementById("scene").appendChild(el);
       drawSprite(el, item[0], PAL[item[1]], false);
 
       if (item[5]) {
