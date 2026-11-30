@@ -986,7 +986,7 @@
 
     // 시간이 다 됐을 때
     function finish() {
-      beep();
+      playChime(mode === "focus" ? "glass" : "bell");
 
       const endedAt = endTime;  // 이번 세션이 끝난 시각 (같은 세션이 두 번 기록되지 않게 확인용)
 
@@ -1004,7 +1004,81 @@
       renderRecord();
     }
 
-    // 알림음 (파일 없이 브라우저가 직접 소리를 만들어요)
+    // ---------- 알림음: 집중이 끝나면 유리잔 소리, 휴식이 끝나면 고양이 방울 소리 ----------
+    let chimeCtx = null;
+
+    // 소리를 낼 준비 (폰에서는 버튼을 누를 때 미리 해 둬야 소리가 나요)
+    function getChimeCtx() {
+      try {
+        if (!chimeCtx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          chimeCtx = new AudioCtx();
+        }
+        if (chimeCtx.state === "suspended") chimeCtx.resume();
+        return chimeCtx;
+      } catch (error) {
+        return null;  // 소리를 낼 수 없어도 타이머는 계속돼요
+      }
+    }
+
+    function unlockChime() {
+      getChimeCtx();
+    }
+
+    // 소리 한 번 내기: 맑은 음 여러 개를 겹치고 빠르게 줄여서 유리나 방울 소리를 만들어요
+    function strike(ctx, out, start, freq, partials, volume) {
+      partials.forEach(function (p) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const end = start + p.decay;
+
+        osc.type = "sine";
+        osc.frequency.value = freq * p.ratio;
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.linearRampToValueAtTime(volume * p.level, start + 0.004);
+        gain.gain.exponentialRampToValueAtTime(0.0001, end);
+
+        osc.connect(gain);
+        gain.connect(out);
+        osc.start(start);
+        osc.stop(end + 0.05);
+      });
+    }
+
+    // 각 소리의 구성: ratio 음높이 배수, level 세기, decay 사라지는 데 걸리는 시간(초)
+    const GLASS = [
+      { ratio: 1, level: 1, decay: 1.0 },
+      { ratio: 2.32, level: 0.45, decay: 0.55 },
+      { ratio: 4.25, level: 0.2, decay: 0.3 }
+    ];
+    const BELL = [
+      { ratio: 1, level: 1, decay: 0.45 },
+      { ratio: 2.76, level: 0.5, decay: 0.3 },
+      { ratio: 5.4, level: 0.25, decay: 0.18 }
+    ];
+
+    function playChime(kind) {
+      const ctx = getChimeCtx();
+      if (!ctx) return;
+
+      const out = ctx.createGain();
+      out.gain.value = 0.5;                  // 전체 소리 크기 (더 작게 하려면 숫자를 줄여요)
+      out.connect(ctx.destination);
+      const t = ctx.currentTime + 0.05;
+
+      if (kind === "glass") {
+        strike(ctx, out, t, 1568, GLASS, 0.22);          // 띠링
+        strike(ctx, out, t + 0.34, 2093, GLASS, 0.22);   // 띠링 (한 음 높게)
+      } else {
+        strike(ctx, out, t, 2700, BELL, 0.16);           // 딸
+        strike(ctx, out, t + 0.07, 3100, BELL, 0.14);    // 랑
+        strike(ctx, out, t + 0.17, 2850, BELL, 0.1);     // 랑
+      }
+    }
+
+    startBtn.addEventListener("click", unlockChime);
+
+    // (예전 알림음: 지금은 쓰지 않아요)
     function beep() {
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
