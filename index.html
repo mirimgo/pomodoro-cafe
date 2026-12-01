@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>비 오는 밤 카페 · 포모도로</title>
+  <title>Rainy Night Café · Pomodoro</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@latest/dist/galmuri.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -279,6 +279,15 @@
   /* 장면 상자: 항상 16:9 크기라서 바닥 기준 위치가 고정돼요 */
     .scene { left: 0; top: 0; width: 100%; height: 56.25cqw; z-index: 3; pointer-events: none; }
     .scene > * { position: absolute; }
+  /* 탭 버튼 한 줄로 */
+    .tabs .px-btn {
+      white-space: nowrap;
+      font-size: clamp(9px, 1.2cqw, 19px);
+      padding: .8cqw .3cqw;
+    }
+    @media (max-aspect-ratio: 1/1) {
+      .tabs .px-btn { font-size: 3.3cqw; padding: 2.5cqw .6cqw; }
+    }
   </style>
 </head>
 <body>
@@ -296,17 +305,17 @@
     <div class="scene" id="scene"><div class="steam"><span></span><span></span><span></span></div></div>
 
     <section class="board">
-      <p class="b-title">야옹! 오늘은 무엇을 하실 건가요?</p>
+      <p class="b-title">Meow! What can I get you today?</p>
       <div class="tabs">
-        <button class="px-btn tab" id="tabFocus25" type="button">집중 25분</button>
-        <button class="px-btn tab" id="tabFocus50" type="button">집중 50분</button>
-        <button class="px-btn tab" id="tabBreak" type="button">휴식 5분</button>
+        <button class="px-btn tab" id="tabFocus25" type="button">Focus 25m</button>
+        <button class="px-btn tab" id="tabFocus50" type="button">Focus 50m</button>
+        <button class="px-btn tab" id="tabBreak" type="button">Break 5m</button>
       </div>
       <div class="time" id="time">25:00</div>
       <p class="status" id="status"></p>
       <div class="actions">
-        <button class="px-btn" id="startBtn" type="button">시작</button>
-        <button class="px-btn sub" id="resetBtn" type="button">리셋</button>
+        <button class="px-btn" id="startBtn" type="button">Start</button>
+        <button class="px-btn sub" id="resetBtn" type="button">Reset</button>
       </div>
       <button class="rec-toggle" id="recToggle" type="button" aria-expanded="false">
         <span id="recSign">[+]</span> TODAY’S RECORD <span class="rec-n">(<span id="done">0</span>)</span>
@@ -317,16 +326,16 @@
           <p><i class="dot y"></i>Focus time <b id="recFocus">0</b> min</p>
           <p><i class="dot w"></i>Break time <b id="recBreak">0</b> min</p>
         </div>
-        <div class="rec-graph" id="recGraph" aria-label="최근 7일 집중 횟수"></div>
+        <div class="rec-graph" id="recGraph" aria-label="Focus sessions this week"></div>
       </div>
     </section>
 
     <section class="radio">
       <div class="row">
-        <button class="snd" id="lofiBtn" type="button">로파이 재생</button>
-        <button class="snd" id="nextBtn" type="button">다음 곡</button>
+        <button class="snd" id="lofiBtn" type="button">Play Music</button>
+        <button class="snd" id="nextBtn" type="button">Next Track</button>
       </div>
-      <input class="vol" id="vol" type="range" min="0" max="100" value="40" aria-label="소리 크기">
+      <input class="vol" id="vol" type="range" min="0" max="100" value="40" aria-label="Volume">
     </section>
 
     <div class="shade"></div>
@@ -538,7 +547,7 @@
     // 저장 모양: { version: 1, days: { "2026-11-30": { sessions, focusMin, breakMin, entries: [...] } } }
     // 날짜별로 따로 저장하고, 지난 날짜는 지우지 않아요 (나중에 주간 통계에 쓸 수 있어요)
     const RECORD_KEY = "pomodoro-cafe-records";
-    const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
+    const WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
     // 날짜를 "2026-11-30" 모양으로 (내 컴퓨터 시간 기준)
     function dateKey(date) {
@@ -925,21 +934,21 @@
 
     // 화면 갱신
     function render() {
-      const label = mode === "focus" ? "집중" : "휴식";
+      const label = mode === "focus" ? "Focus" : "Break";
 
       timeEl.textContent = format(remaining);
       document.title = format(remaining) + " · " + label;
       doneEl.textContent = done;
-      startBtn.textContent = timerId ? "일시정지" : "시작";
+      startBtn.textContent = timerId ? "Pause" : (remaining < durationOf(mode) ? "Resume" : "Start");
       tabFocus25.classList.toggle("active", mode === "focus" && focusMinutes === 25);
       tabFocus50.classList.toggle("active", mode === "focus" && focusMinutes === 50);
-      tabBreak.textContent = "휴식 " + REST_FOR[focusMinutes] + "분";
+      tabBreak.textContent = "Break " + REST_FOR[focusMinutes] + "m";
       tabBreak.classList.toggle("active", mode === "rest");
 
       if (mode === "focus") {
-        statusEl.textContent = timerId ? "고양이들이 조용히 자고 있어요" : "집중할 준비 됐나요?";
+        statusEl.textContent = timerId ? "Shh… the cats are napping" : "Ready to focus?";
       } else {
-        statusEl.textContent = "휴식 시간! 고양이들이 일어났어요";
+        statusEl.textContent = "Time for a little break!";
       }
     }
 
@@ -1193,7 +1202,7 @@
     }
 
     function updateButton() {
-      lofiBtn.textContent = ytPlaying ? "로파이 정지" : "로파이 재생";
+      lofiBtn.textContent = ytPlaying ? "Pause Music" : "Play Music";
       lofiBtn.classList.toggle("on", ytPlaying);
     }
 
@@ -1241,7 +1250,7 @@
               ytPlaying = false;
               ytErrors = 0;
               updateButton();
-              alert("재생할 수 있는 영상이 없어요. playlist.js의 링크를 확인해 주세요.");
+              alert("None of the videos could be played. Please check the links in playlist.js.");
             } else {
               startVideo(pickRandom(ytCurrent));       // 안 되는 영상은 건너뛰어요
             }
@@ -1253,7 +1262,7 @@
     // 영상이 하나도 없을 때
     function hasVideos() {
       if (videoIds.length === 0) {
-        alert("playlist.js에 로파이 영상 링크를 넣어 주세요.");
+        alert("Please add some lofi video links to playlist.js.");
         return false;
       }
       return true;
