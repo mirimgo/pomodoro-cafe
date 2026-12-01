@@ -288,6 +288,27 @@
     @media (max-aspect-ratio: 1/1) {
       .tabs .px-btn { font-size: 3.3cqw; padding: 2.5cqw .6cqw; }
     }
+  /* 창밖 분위기 이벤트 */
+    .car { position: absolute; left: 0; bottom: 1.4cqw; width: 9cqw; height: 2cqw; z-index: 2; opacity: 0; pointer-events: none; }
+    .car .hl {
+      position: absolute; top: .4cqw; width: 1.1cqw; height: .7cqw; background: #fff3c4;
+      box-shadow: 0 0 1.6cqw .9cqw rgba(255, 240, 190, .5);
+    }
+    .car .hl:nth-child(1) { left: 0; }
+    .car .hl:nth-child(2) { left: 3.4cqw; }
+
+    .walker { position: absolute; left: 0; bottom: .4cqw; width: 6.7cqw; z-index: 2; pointer-events: none; }
+    .walker svg { display: block; width: 100%; height: auto; }
+
+    .flash-sky { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #cfe0ff; opacity: 0; z-index: 2; pointer-events: none; }
+    .flash-room { left: 0; top: 0; width: 100%; height: 56.25cqw; z-index: 4; background: #c8d7ff; opacity: 0; pointer-events: none; }
+
+    .street-glow {
+      position: absolute; bottom: 0; width: 16cqw; height: 9cqw; z-index: 0; pointer-events: none;
+      background: radial-gradient(ellipse at 50% 100%, rgba(255, 196, 110, .3), transparent 70%);
+      animation: streetGlow 12s ease-in-out infinite;
+    }
+    @keyframes streetGlow { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
   </style>
 </head>
 <body>
@@ -542,6 +563,171 @@
 
     makeRain();
     makeClouds();
+
+    // ---------- 창밖 분위기 이벤트 (자동차, 번개, 행인) ----------
+    // 모든 이벤트는 불규칙한 간격으로 일어나고, 큰 이벤트끼리는 겹치지 않아요.
+    const AMBIENT_SCALE = location.search.includes("events") ? 0.1 : 1;   // 주소 끝에 ?events를 붙이면 테스트용으로 자주 나와요
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let ambientBusy = false;      // 큰 이벤트가 진행 중인지
+
+    function randomBetween(min, max) {
+      return min + Math.random() * (max - min);
+    }
+
+    // 이벤트를 불규칙한 간격으로 계속 예약해요. run()은 이벤트가 몇 밀리초 동안 이어지는지 돌려줘요.
+    function scheduleAmbient(run, minSec, maxSec, firstSec) {
+      function plan(waitSec) {
+        setTimeout(function () {
+          if (document.hidden || ambientBusy) {   // 탭이 가려져 있거나 다른 이벤트 중이면 잠시 뒤에 다시
+            plan(randomBetween(8, 20));
+            return;
+          }
+
+          const lasting = run();
+          ambientBusy = true;
+          setTimeout(function () { ambientBusy = false; }, lasting + 2500);
+          plan(randomBetween(minSec, maxSec));
+        }, waitSec * 1000 * AMBIENT_SCALE);
+      }
+
+      plan(randomBetween(firstSec, firstSec + 20));
+    }
+
+    // 지나가는 자동차: 헤드라이트가 창문 아래를 천천히 지나가요
+    function carPass() {
+      const box = document.getElementById("window");
+      const car = document.createElement("div");
+      car.className = "car";
+      car.innerHTML = '<span class="hl"></span><span class="hl"></span>';
+      box.appendChild(car);
+
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      const from = dir === 1 ? -12 : 46;
+      const to = dir === 1 ? 46 : -12;
+      const duration = randomBetween(7000, 10000);
+
+      const anim = car.animate([
+        { transform: "translateX(" + from + "cqw)", opacity: 0 },
+        { opacity: 0.9, offset: 0.15 },
+        { opacity: 0.9, offset: 0.85 },
+        { transform: "translateX(" + to + "cqw)", opacity: 0 }
+      ], { duration: duration, easing: "linear" });
+
+      anim.onfinish = function () { car.remove(); };
+      return duration;
+    }
+
+    // 번개: 아주 약하게, 아주 드물게 (하늘이 두 번 살짝 밝아져요)
+    const flashRoom = document.createElement("div");
+    flashRoom.className = "flash-room";
+    stage.appendChild(flashRoom);
+
+    function lightning() {
+      const sky = document.createElement("div");
+      sky.className = "flash-sky";
+      document.getElementById("window").appendChild(sky);
+
+      const anim = sky.animate([
+        { opacity: 0 },
+        { opacity: 0.35, offset: 0.08 },
+        { opacity: 0.06, offset: 0.2 },
+        { opacity: 0.25, offset: 0.32 },
+        { opacity: 0 }
+      ], { duration: 800 });
+      anim.onfinish = function () { sky.remove(); };
+
+      flashRoom.animate([
+        { opacity: 0 },
+        { opacity: 0.07, offset: 0.08 },
+        { opacity: 0, offset: 0.2 },
+        { opacity: 0.05, offset: 0.32 },
+        { opacity: 0 }
+      ], { duration: 800 });
+
+      return 800;
+    }
+
+    // 창밖 아래쪽의 가로등 불빛 (아주 천천히 밝아졌다 어두워져요)
+    function makeStreetGlows() {
+      const box = document.getElementById("window");
+
+      [[6, 0], [58, -5]].forEach(function (g) {
+        const el = document.createElement("div");
+        el.className = "street-glow";
+        el.style.left = g[0] + "%";
+        el.style.animationDelay = g[1] + "s";
+        box.appendChild(el);
+      });
+    }
+
+    makeStreetGlows();
+
+    // ---------- 우산 쓴 행인 (도트 그림: u 우산, h 우산대, s 얼굴, b 코트, l 다리) ----------
+    const WALKER_A = [
+      "....uuuu....",
+      "..uuuuuuuu..",
+      ".uuuuuuuuuu.",
+      "uuuuuuuuuuuu",
+      ".....h......",
+      ".....ss.....",
+      ".....ss.....",
+      "....bbbb....",
+      "....bbbb....",
+      "....bbbb....",
+      "....bbbb....",
+      "....l..l....",
+      "....l..l....",
+      "...ll..ll..."
+    ];
+    const WALKER_B = WALKER_A.slice(0, 11).concat([
+      ".....ll.....",
+      ".....ll.....",
+      ".....lll...."
+    ]);
+    const UMBRELLAS = ["#c8483c", "#3c8f9e", "#d9a23a", "#7a5aa8"];
+    const COATS = ["#2a3560", "#4a2b3a", "#2f4a3a", "#3a3a4a"];
+
+    function pickOne(list) {
+      return list[Math.floor(Math.random() * list.length)];
+    }
+
+    // 창문 앞을 천천히 걸어가는 행인
+    function walkPedestrian() {
+      const box = document.getElementById("window");
+      const pal = { u: pickOne(UMBRELLAS), h: "#8a8a94", s: "#c79a7a", b: pickOne(COATS), l: "#14172e" };
+
+      const el = document.createElement("div");
+      el.className = "walker";
+      drawSprite(el, WALKER_A, pal, true);
+      box.appendChild(el);
+
+      const dir = Math.random() < 0.5 ? 1 : -1;    // 1이면 오른쪽으로, -1이면 왼쪽으로
+      const from = dir === 1 ? -9 : 45;
+      const to = dir === 1 ? 45 : -9;
+      const duration = randomBetween(15000, 20000);
+
+      const anim = el.animate([
+        { transform: "translateX(" + from + "cqw) scaleX(" + dir + ")" },
+        { transform: "translateX(" + to + "cqw) scaleX(" + dir + ")" }
+      ], { duration: duration, easing: "linear" });
+
+      let step = 0;
+      const legs = setInterval(function () {       // 걸을 때 다리 모양을 번갈아 바꿔요
+        step = 1 - step;
+        drawSprite(el, step ? WALKER_B : WALKER_A, pal, true);
+      }, 380);
+
+      anim.onfinish = function () {
+        clearInterval(legs);
+        el.remove();
+      };
+      return duration;
+    }
+
+    // 이벤트 시작 (숫자: 최소 간격, 최대 간격, 처음 나오기까지의 최소 시간, 모두 초 단위)
+    scheduleAmbient(carPass, 30, 80, 10);
+    scheduleAmbient(walkPedestrian, 70, 150, 35);
+    if (!reduceMotion) scheduleAmbient(lightning, 90, 200, 60);
 
     // ---------- 집중 기록 (localStorage) ----------
     // 저장 모양: { version: 1, days: { "2026-11-30": { sessions, focusMin, breakMin, entries: [...] } } }
