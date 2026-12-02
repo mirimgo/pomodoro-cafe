@@ -1568,9 +1568,16 @@
     function spawnCustomer() {
       if (customers.length >= 2) return 0;                // 동시에 최대 두 명
 
-      const type = CUSTOMER_TYPES.reader;                 // 지금은 책 읽는 손님만 있어요 (나중에 종류가 늘어나요)
+      const kinds = Object.keys(CUSTOMER_TYPES).filter(function (k) {
+        return CUSTOMER_TYPES[k].seats.some(function (i) { return !SEATS[i].taken; });
+      });
+      if (kinds.length === 0) return 0;
+
+      const fresh = kinds.filter(function (k) {      // 앉아 있는 손님과 다른 종류를 먼저 골라요
+        return !customers.some(function (c) { return c.type === CUSTOMER_TYPES[k]; });
+      });
+      const type = CUSTOMER_TYPES[pickOne(fresh.length ? fresh : kinds)];
       const free = type.seats.filter(function (i) { return !SEATS[i].taken; });
-      if (free.length === 0) return 0;
 
       const seat = SEATS[pickOne(free)];
       seat.taken = true;
@@ -1586,7 +1593,7 @@
         seat: seat,
         type: type,
         pal: type.palette(),
-        view: { page: 0, turning: false, blink: false, up: false },
+        view: type.newView ? type.newView(seat) : { page: 0, turning: false, blink: false, up: false },
         timers: [],
         gone: false
       };
@@ -1618,6 +1625,209 @@
 
     // 처음 손님은 25~45초 뒤에, 그 뒤로는 1분 반 ~ 4분 간격으로 가끔 와요
     scheduleAmbient(spawnCustomer, 90, 240, 25);
+
+    // ----- 손님 종류 더하기 (공통 머리와 다리 + 종류마다 다른 몸통) -----
+    // 얼굴 한 줄: eyeShift가 null이면 눈이 없고, 0이면 정면, -1이나 1이면 왼쪽이나 오른쪽을 봐요
+    function faceRow(eyeShift) {
+      const cells = ["s", "s", "s", "s", "s", "s"];
+      if (eyeShift !== null) {
+        cells[1 + eyeShift] = "e";
+        cells[4 + eyeShift] = "e";
+      }
+      return "...h" + cells.join("") + "h...";
+    }
+
+    function shiftRight(row) {
+      return "." + row.slice(0, -1);
+    }
+
+    // 색을 어둡게 (f가 1보다 작을수록 어두워요)
+    function shade(hex, f) {
+      const n = parseInt(hex.slice(1), 16);
+      const parts = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(function (v) {
+        return Math.round(v * f).toString(16).padStart(2, "0");
+      });
+      return "#" + parts.join("");
+    }
+
+    // 모든 손님이 같이 쓰는 색 (extra는 종류마다 더 필요한 색을 돌려주는 함수예요)
+    function personPalette(extra) {
+      const pal = {
+        h: pickOne(["#2b2118", "#6b4a2f", "#c9a05a", "#1b1b22"]),
+        s: pickOne(["#f0c8a8", "#d9a07c", "#f7dcc0"]),
+        e: "#241c18",
+        c: pickOne(["#6b8f71", "#b86a5c", "#5b7aa8", "#c9a043"]),
+        t: pickOne(["#2f3a52", "#3b3b46", "#4a3b32", "#2a2f3a"]),
+        f: "#1b1b22"
+      };
+      return Object.assign(pal, extra(pal));
+    }
+
+    const LEGS = [
+      ".tttttttttttt.",
+      ".tttttttttttt.",
+      "...ttt..ttt...",
+      "...ttt..ttt...",
+      "...ttt..ttt...",
+      "...ttt..ttt...",
+      "..ffff..ffff.."
+    ];
+
+    // 머리 + 몸통 + 다리를 합쳐서 한 장의 그림으로 (torso는 어깨부터 허리까지 7줄이에요)
+    // view: blink 눈 깜빡임, up 눈이 위쪽 줄, eyeX 눈이 보는 쪽, tilt 고개 기울임, sip 컵을 입에 댄 모습
+    function personRows(view, torso) {
+      const plain = faceRow(null);
+      let upper = plain;
+      let lower = plain;
+
+      if (!view.blink) {
+        if (view.up) upper = faceRow(view.eyeX);
+        else lower = faceRow(view.eyeX);
+      }
+
+      let head = [
+        "....hhhhhh....",
+        "...hhhhhhhh...",
+        "...hhhhhhhh...",
+        "...hssssssh...",
+        upper,
+        lower,
+        "....ssssss....",
+        "......ss......"
+      ];
+
+      if (view.sip) {
+        head[6] = "....swwwws....";
+        head[7] = "....wwwwww....";
+      }
+      if (view.tilt) head = head.map(shiftRight);
+
+      return head.concat(torso, LEGS);
+    }
+
+    // 노트북 손님 (d 노트북 뚜껑, g 로고, m 노트북 아랫부분)
+    CUSTOMER_TYPES.laptop = {
+      seats: [0, 2],
+      palette: function () {
+        return personPalette(function () { return { d: "#3a3d4a", g: "#cfd6e8", m: "#9aa0b0" }; });
+      },
+      newView: function () {
+        return { blink: false, up: false, eyeX: 0, tilt: false, typing: 0 };
+      },
+      rows: function (view) {
+        const plainRow = ".cccccccccccc.";
+        const keys = [".ccmmmmmmmmcc.", ".csmmmmmmmmcc.", ".ccmmmmmmmmsc."][view.typing];   // 0 쉬는 중, 1과 2는 번갈아 타자
+
+        return personRows(view, [
+          "..cccccccccc..",
+          plainRow,
+          ".ccddddddddcc.",
+          ".ccdddggdddcc.",
+          ".ccddddddddcc.",
+          keys,
+          plainRow
+        ]);
+      },
+      act: function (c) {
+        const roll = Math.random();
+
+        if (roll < 0.3) {
+          c.view.blink = true;
+          paintCustomer(c);
+          customerLater(c, function () { c.view.blink = false; paintCustomer(c); }, 160);
+        } else if (roll < 0.85 && !reduceMotion) {
+          const flips = 6 + Math.floor(Math.random() * 6);   // 두 손을 번갈아 움직이며 타자를 쳐요
+
+          for (let i = 0; i < flips; i++) {
+            customerLater(c, function () { c.view.typing = i % 2 === 0 ? 1 : 2; paintCustomer(c); }, i * 170);
+          }
+          customerLater(c, function () { c.view.typing = 0; paintCustomer(c); }, flips * 170);
+        } else {
+          c.view.up = true;                                   // 화면 너머로 고개를 들어 봐요
+          paintCustomer(c);
+          customerLater(c, function () { c.view.up = false; paintCustomer(c); }, 2200);
+        }
+      }
+    };
+
+    // 커피 손님 (w 컵, o 커피)
+    CUSTOMER_TYPES.coffee = {
+      seats: [1, 2],
+      palette: function () {
+        return personPalette(function () { return { w: "#ece6d8", o: "#5a3a26" }; });
+      },
+      newView: function () {
+        return { blink: false, up: false, eyeX: 0, tilt: false, sip: false };
+      },
+      rows: function (view) {
+        const plainRow = ".cccccccccccc.";
+
+        // 마실 때는 컵이 얼굴 앞으로 올라가고, 평소에는 가슴 앞에서 두 손으로 들고 있어요
+        const torso = view.sip
+          ? ["..cccssccccc..", plainRow, plainRow, plainRow, plainRow, plainRow, plainRow]
+          : ["..cccccccccc..", plainRow, plainRow, ".cccccooccccc.", ".cccccwwccccc.", plainRow, plainRow];
+
+        return personRows(view, torso);
+      },
+      act: function (c) {
+        if (Math.random() < 0.3) {
+          c.view.blink = true;
+          paintCustomer(c);
+          customerLater(c, function () { c.view.blink = false; paintCustomer(c); }, 160);
+        } else {
+          c.view.sip = true;                                  // 한 모금 마시고 다시 내려놓아요
+          paintCustomer(c);
+          customerLater(c, function () { c.view.sip = false; paintCustomer(c); }, 2400);
+        }
+      }
+    };
+
+    // 느긋한 손님 (a 팔짱 낀 소매). 비 오는 창문 쪽을 바라봐요
+    CUSTOMER_TYPES.relaxed = {
+      seats: [0, 1, 2],
+      palette: function () {
+        return personPalette(function (pal) { return { a: shade(pal.c, 0.72) }; });
+      },
+      newView: function (seat) {
+        const toward = seat.x < 40 ? 1 : -1;                 // 창문이 있는 쪽
+        return { blink: false, up: true, eyeX: toward, homeX: toward, tilt: false, posture: 0 };
+      },
+      rows: function (view) {
+        const plainRow = ".cccccccccccc.";
+
+        return personRows(view, [
+          "..cccccccccc..",
+          plainRow,
+          plainRow,
+          view.posture === 0 ? ".csaaaaaaaasc." : plainRow,   // 0은 팔짱, 1은 팔을 내린 모습
+          plainRow,
+          plainRow,
+          plainRow
+        ]);
+      },
+      act: function (c) {
+        const roll = Math.random();
+
+        if (roll < 0.4) {
+          c.view.blink = true;
+          paintCustomer(c);
+          customerLater(c, function () { c.view.blink = false; paintCustomer(c); }, 160);
+        } else if (roll < 0.8) {                              // 자세를 바꿔요
+          c.view.posture = 1 - c.view.posture;
+          c.view.tilt = c.view.posture === 1;
+          paintCustomer(c);
+        } else {                                              // 잠깐 테이블 쪽을 내려다봐요
+          c.view.up = false;
+          c.view.eyeX = 0;
+          paintCustomer(c);
+          customerLater(c, function () {
+            c.view.up = true;
+            c.view.eyeX = c.view.homeX;
+            paintCustomer(c);
+          }, 2200);
+        }
+      }
+    };
 
     // ---------- 포모도로 타이머 ----------
     const REST_FOR = { 25: 5, 50: 10 };  // 집중 시간(분) : 그때의 휴식 시간(분)
