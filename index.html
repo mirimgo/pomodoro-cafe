@@ -289,13 +289,6 @@
       .tabs .px-btn { font-size: 3.3cqw; padding: 2.5cqw .6cqw; }
     }
   /* 창밖 분위기 이벤트 */
-    .car { position: absolute; left: 0; bottom: 1.4cqw; width: 9cqw; height: 2cqw; z-index: 2; opacity: 0; pointer-events: none; }
-    .car .hl {
-      position: absolute; top: .4cqw; width: 1.1cqw; height: .7cqw; background: #fff3c4;
-      box-shadow: 0 0 1.6cqw .9cqw rgba(255, 240, 190, .5);
-    }
-    .car .hl:nth-child(1) { left: 0; }
-    .car .hl:nth-child(2) { left: 3.4cqw; }
 
     .walker { position: absolute; left: 0; bottom: .4cqw; width: 6.7cqw; z-index: 2; pointer-events: none; }
     .walker svg { display: block; width: 100%; height: auto; }
@@ -593,30 +586,6 @@
       plan(randomBetween(firstSec, firstSec + 20));
     }
 
-    // 지나가는 자동차: 헤드라이트가 창문 아래를 천천히 지나가요
-    function carPass() {
-      const box = document.getElementById("window");
-      const car = document.createElement("div");
-      car.className = "car";
-      car.innerHTML = '<span class="hl"></span><span class="hl"></span>';
-      box.appendChild(car);
-
-      const dir = Math.random() < 0.5 ? 1 : -1;
-      const from = dir === 1 ? -12 : 46;
-      const to = dir === 1 ? 46 : -12;
-      const duration = randomBetween(7000, 10000);
-
-      const anim = car.animate([
-        { transform: "translateX(" + from + "cqw)", opacity: 0 },
-        { opacity: 0.9, offset: 0.15 },
-        { opacity: 0.9, offset: 0.85 },
-        { transform: "translateX(" + to + "cqw)", opacity: 0 }
-      ], { duration: duration, easing: "linear" });
-
-      anim.onfinish = function () { car.remove(); };
-      return duration;
-    }
-
     // 번개: 아주 약하게, 아주 드물게 (하늘이 두 번 살짝 밝아져요)
     const flashRoom = document.createElement("div");
     flashRoom.className = "flash-room";
@@ -675,9 +644,9 @@
       "....bbbb....",
       "....bbbb....",
       "....bbbb....",
-      "....l..l....",
-      "....l..l....",
-      "...ll..ll..."
+      "....llll....",
+      "...l....l...",
+      "...ll...ll.."
     ];
     const WALKER_B = WALKER_A.slice(0, 11).concat([
       ".....ll.....",
@@ -725,7 +694,6 @@
     }
 
     // 이벤트 시작 (숫자: 최소 간격, 최대 간격, 처음 나오기까지의 최소 시간, 모두 초 단위)
-    scheduleAmbient(carPass, 30, 80, 10);
     scheduleAmbient(walkPedestrian, 70, 150, 35);
     if (!reduceMotion) scheduleAmbient(lightning, 90, 200, 60);
 
