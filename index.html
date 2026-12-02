@@ -302,6 +302,14 @@
       animation: streetGlow 12s ease-in-out infinite;
     }
     @keyframes streetGlow { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+  /* 고양이 일상: 돌아눕기 */
+    .sprite.flip svg { scale: -1 1; }
+    .sprite.turn svg { animation: turn .9s ease-in-out both; transform-origin: 50% 100%; }
+    @keyframes turn {
+      0% { transform: scale(1, 1); }
+      40% { transform: scale(.94, 1.04); }
+      100% { transform: scale(1, 1); }
+    }
   </style>
 </head>
 <body>
@@ -674,6 +682,7 @@
       const from = dir === 1 ? -9 : 45;
       const to = dir === 1 ? 45 : -9;
       const duration = randomBetween(15000, 20000);
+      catWatchPedestrian(dir, duration);
 
       const anim = el.animate([
         { transform: "translateX(" + from + "cqw) scaleX(" + dir + ")" },
@@ -1058,6 +1067,379 @@
         scheduleCatAction();
       }
     }
+
+    // ---------- 고양이 일상 (가끔 일어나는 행동) ----------
+    // 행동은 한 번에 하나씩, 불규칙한 간격으로 일어나요. 타이머 상태가 바뀌면 바로 멈추고 타이머 쪽이 이어받아요.
+    const dailyTimers = [];
+
+    function dailyLater(fn, ms) {
+      dailyTimers.push(setTimeout(fn, ms));
+    }
+
+    // 지금 다른 행동 중이 아닌 고양이 중에서 조건에 맞는 한 마리를 골라요
+    function pickCat(filter, exclude) {
+      const candidates = cats.filter(function (c) { return !c.busy && c !== exclude && filter(c); });
+      return candidates.length ? pickOne(candidates) : null;
+    }
+
+    // 깨어 있고 다른 행동 중이 아닌 고양이인지
+    function awakeFree(cat) {
+      return cat.awake && !cat.busy && !catsAsleep;
+    }
+
+    // 고양이마다 필요한 값 준비 (v는 그루밍할 때 보이는 앞발 색이에요)
+    const PAW_COLORS = ["#55536e", "#f6d9a8", "#f1eadb", "#f6d9a8"];
+    cats.forEach(function (cat, i) {
+      cat.pal = Object.assign({}, cat.pal, { v: PAW_COLORS[i] });
+      cat.dx = 0;            // 걸어서 옮겨간 거리 (cqw)
+      cat.busy = false;      // 다른 행동 중인지
+      cat.groom = false;
+      cat.groomFrame = 0;
+      cat.walk = null;
+    });
+
+    // 그루밍: 코 옆에 밝은 앞발 두 칸을 올렸다 내려요 (frame 0 또는 1)
+    function groomRows(rows, frame) {
+      const r = rows.findIndex(function (row) { return row.indexOf("pp") !== -1; });
+      if (r === -1) return rows;
+
+      const c = rows[r].indexOf("pp");
+      const copy = rows.slice();
+
+      [r + frame, r + frame + 1].forEach(function (y) {
+        if (!copy[y]) return;
+        let line = copy[y];
+        [c - 4, c - 3].forEach(function (x) {
+          if (line[x] && line[x] !== "." && line[x] !== "y" && line[x] !== "p") line = setChar(line, x, "v");
+        });
+        copy[y] = line;
+      });
+      return copy;
+    }
+
+    // 그리는 함수에 그루밍 모습만 덧붙여요 (눈은 감고 그려요)
+    const basePaintCat = paintCat;
+    paintCat = function (cat) {
+      if (!cat.groom) {
+        basePaintCat(cat);
+        return;
+      }
+      drawSprite(cat.el, groomRows(cat.grid, cat.groomFrame), cat.pal, false);
+    };
+
+    // ----- 천천히 걷기 -----
+    function walkCat(cat, targetX) {
+      const startX = cat.dx;
+      const dist = Math.abs(targetX - startX);
+      if (dist < 0.5) return 0;
+
+      const duration = Math.max(6000, (dist / 1.6) * 1000);   // 1초에 1.6칸쯤, 아주 천천히
+      const steps = Math.max(2, Math.round(dist / 1.4));
+      const frames = [];
+
+      for (let i = 0; i <= steps; i++) {
+        const x = startX + ((targetX - startX) * i) / steps;
+        frames.push({ transform: "translate(" + x + "cqw, " + (i % 2 ? "-0.3cqw" : "0cqw") + ")" });
+      }
+
+      cat.busy = true;
+      cat.el.classList.toggle("flip", targetX < startX);   // 가는 방향을 바라봐요
+      const anim = cat.el.animate(frames, { duration: duration, easing: "linear", fill: "forwards" });
+      cat.walk = { anim: anim, startX: startX, targetX: targetX, duration: duration };
+      anim.onfinish = function () { finishWalk(cat, targetX); };
+      return duration;
+    }
+
+    // 도착하면 그 자리에 그대로 서 있게 해요
+    function finishWalk(cat, x) {
+      cat.dx = x;
+      cat.el.style.transform = "translate(" + x + "cqw, 0)";
+      if (cat.walk) {
+        cat.walk.anim.onfinish = null;
+        cat.walk.anim.cancel();
+        cat.walk = null;
+      }
+      cat.busy = false;
+    }
+
+    // 걷는 도중에 멈춰야 하면 지금까지 간 만큼의 자리에 서요
+    function interruptWalk(cat) {
+      const w = cat.walk;
+      if (!w) return;
+      const progress = Math.min(1, (w.anim.currentTime || 0) / w.duration);
+      finishWalk(cat, w.startX + (w.targetX - w.startX) * progress);
+    }
+
+    // ----- 타이머와 연결 -----
+    // 타이머 쪽에서 모드가 바뀌거나 시작될 때는 일상 행동을 모두 멈춰요
+    function cancelDaily() {
+      dailyTimers.forEach(clearTimeout);
+      dailyTimers.length = 0;
+
+      cats.forEach(function (cat) {
+        if (cat.walk) interruptWalk(cat);
+        cat.busy = false;
+        cat.groom = false;
+        cat.look = 0;
+        cat.yawn = false;
+        cat.tail = false;
+        cat.el.classList.remove("turn", "stretch");
+        paintCat(cat);
+      });
+    }
+
+    const baseUpdateCats = updateCats;
+    updateCats = function () {
+      cancelDaily();
+      baseUpdateCats();
+    };
+
+    const baseCatsStart = catsStart;
+    catsStart = function () {
+      cancelDaily();
+      baseCatsStart();
+    };
+
+    // 휴식 중의 행동은 아래의 고양이 일상이 맡아요
+    scheduleCatAction = function () {};
+
+    // ----- 행동들 (각 행동은 이어지는 시간을 밀리초로 돌려줘요) -----
+    // 하품
+    function yawnAction() {
+      const cat = pickCat(function () { return true; });
+      if (!cat) return 0;
+      cat.yawn = true;
+      paintCat(cat);
+      dailyLater(function () { cat.yawn = false; paintCat(cat); }, 1400);
+      return 1500;
+    }
+
+    // 한 마리가 하품하면 잠시 뒤 다른 고양이도 따라 해요
+    function contagiousYawn() {
+      const first = pickCat(function () { return true; });
+      const second = first && pickCat(function () { return true; }, first);
+      if (!second) return 0;
+
+      [[first, 0], [second, 1600]].forEach(function (item) {
+        dailyLater(function () { item[0].yawn = true; paintCat(item[0]); }, item[1]);
+        dailyLater(function () { item[0].yawn = false; paintCat(item[0]); }, item[1] + 1400);
+      });
+      return 3200;
+    }
+
+    // 창가 고양이가 비 오는 창밖을 바라봐요 (눈동자를 천천히 좌우로)
+    function lookOutside() {
+      const cat = cats[0];
+      cat.busy = true;
+
+      [[0, -1], [1800, 0], [2400, 1], [4000, 0]].forEach(function (step) {
+        dailyLater(function () { cat.look = step[1]; paintCat(cat); }, step[0]);
+      });
+      dailyLater(function () { cat.busy = false; }, 4100);
+      return 4200;
+    }
+
+    // 행인이 지나갈 때 창가 고양이가 눈으로 따라가요 (행인 이벤트에서 불러요)
+    function catWatchPedestrian(dir, duration) {
+      const cat = cats[0];
+      if (!awakeFree(cat)) return;
+
+      const first = dir === 1 ? -1 : 1;
+      cat.busy = true;
+
+      [[0.05, first], [0.4, 0], [0.6, -first], [0.92, 0]].forEach(function (step) {
+        dailyLater(function () { cat.look = step[1]; paintCat(cat); }, duration * step[0]);
+      });
+      dailyLater(function () { cat.busy = false; }, duration * 0.95);
+    }
+
+    // 치즈냥이 꼬리 끝을 살짝 흔들어요
+    function wagTail() {
+      const cat = hopCat;
+      cat.busy = true;
+
+      [0, 300, 600, 900].forEach(function (ms, i) {
+        dailyLater(function () { cat.tail = i % 2 === 0; paintCat(cat); }, ms);
+      });
+      dailyLater(function () { cat.busy = false; }, 1000);
+      return 1100;
+    }
+
+    // 눈을 감고 앞발로 얼굴을 쓱쓱
+    function groomAction() {
+      const cat = pickCat(awakeFree);
+      if (!cat) return 0;
+
+      const times = 6 + Math.floor(Math.random() * 3);
+      cat.busy = true;
+      cat.groom = true;
+      cat.groomFrame = 0;
+      paintCat(cat);
+
+      for (let i = 1; i <= times; i++) {
+        dailyLater(function () { cat.groomFrame = i % 2; paintCat(cat); }, i * 450);
+      }
+      dailyLater(function () { cat.groom = false; cat.busy = false; paintCat(cat); }, (times + 1) * 450);
+      return (times + 1) * 450;
+    }
+
+    // 잠깐 졸다가 기지개를 켜고 깨어나요
+    function napStretch() {
+      const cat = pickCat(awakeFree);
+      if (!cat) return 0;
+
+      const nap = randomBetween(5000, 9000);
+      cat.busy = true;
+      cat.awake = false;
+      cat.el.classList.add("asleep");
+      paintCat(cat);
+
+      dailyLater(function () {
+        cat.el.classList.remove("asleep");
+        cat.el.classList.add("stretch");
+        paintCat(cat);
+      }, nap);
+      dailyLater(function () {
+        cat.el.classList.remove("stretch");
+        cat.awake = true;
+        cat.busy = false;
+        paintCat(cat);
+      }, nap + 1400);
+      return nap + 1600;
+    }
+
+    // 자고 있는 고양이가 돌아누워요
+    function turnOver() {
+      const cat = pickCat(function (c) { return !c.awake; });
+      if (!cat) return 0;
+
+      cat.busy = true;
+      cat.el.classList.add("turn");
+      dailyLater(function () { cat.el.classList.toggle("flip"); }, 400);
+      dailyLater(function () { cat.el.classList.remove("turn"); cat.busy = false; }, 950);
+      return 1000;
+    }
+
+    // 나란히 있는 두 마리가 서로를 잠깐 바라봐요
+    function glance() {
+      const pairs = [[0, 1], [1, 2]].filter(function (p) {
+        return awakeFree(cats[p[0]]) && awakeFree(cats[p[1]]);
+      });
+      if (pairs.length === 0) return 0;
+
+      const pair = pickOne(pairs);
+      const left = cats[pair[0]];
+      const right = cats[pair[1]];
+      left.busy = true;
+      right.busy = true;
+      left.look = 1;
+      right.look = -1;
+      paintCat(left);
+      paintCat(right);
+
+      dailyLater(function () {
+        left.look = 0;
+        right.look = 0;
+        left.busy = false;
+        right.busy = false;
+        paintCat(left);
+        paintCat(right);
+      }, 2400);
+      return 2600;
+    }
+
+    // 창가 고양이(0번)와 바닥 고양이(3번)가 걸을 수 있는 범위 (cqw)
+    const WALK_RANGE = { 0: [-8, 26], 3: [-22, 26] };
+
+    // 천천히 다른 자리로 걸어가요
+    function walkAction() {
+      const choices = [0, 3].filter(function (i) { return awakeFree(cats[i]); });
+      if (choices.length === 0) return 0;
+
+      const index = pickOne(choices);
+      const cat = cats[index];
+      const range = WALK_RANGE[index];
+
+      let target = cat.dx;
+      for (let tries = 0; tries < 10 && Math.abs(target - cat.dx) < 8; tries++) {
+        target = Math.round(randomBetween(range[0], range[1]));
+      }
+      if (Math.abs(target - cat.dx) < 8) return 0;
+
+      return walkCat(cat, target) + 800;
+    }
+
+    // 바닥 고양이가 테이블 아래로 걸어가서, 위의 고양이와 같이 낮잠을 자요
+    function pairAction() {
+      const walker = cats[3];
+      const spots = [];
+      if (!hopCatDown && awakeFree(hopCat)) spots.push({ upper: hopCat, x: -20 });
+      if (awakeFree(cats[2])) spots.push({ upper: cats[2], x: 14 });
+      if (spots.length === 0 || !awakeFree(walker)) return 0;
+
+      const spot = pickOne(spots);
+      const upper = spot.upper;
+      const both = [walker, upper];
+      const walk = walkCat(walker, spot.x);
+      const nap = randomBetween(20000, 35000);
+      const sleepAt = walk + 700;
+      upper.busy = true;
+
+      dailyLater(function () {                 // 도착하면 둘 다 잠들어요
+        both.forEach(function (c) { c.busy = true; c.awake = false; c.el.classList.add("asleep"); paintCat(c); });
+      }, sleepAt);
+      dailyLater(function () {                 // 깨어나며 기지개를 켜요
+        both.forEach(function (c) { c.el.classList.remove("asleep"); c.el.classList.add("stretch"); paintCat(c); });
+      }, sleepAt + nap);
+      dailyLater(function () {
+        both.forEach(function (c) { c.el.classList.remove("stretch"); c.awake = true; c.busy = false; paintCat(c); });
+      }, sleepAt + nap + 1400);
+      return sleepAt + nap + 1600;
+    }
+
+    // ----- 지금 상황에 맞는 행동을 골라요 (w는 얼마나 자주 나오는지, 작을수록 드물어요) -----
+    const DAILY = [
+      { w: 4, ok: function () { return cats.some(function (c) { return !c.busy; }); }, run: yawnAction },
+      { w: 1, ok: function () { return cats.filter(function (c) { return !c.busy; }).length >= 2; }, run: contagiousYawn },
+      { w: 3, ok: function () { return awakeFree(cats[0]); }, run: lookOutside },
+      { w: 2, ok: function () { return awakeFree(hopCat); }, run: wagTail },
+      { w: 3, ok: function () { return cats.some(awakeFree); }, run: groomAction },
+      { w: 2, ok: function () { return cats.some(awakeFree); }, run: napStretch },
+      { w: 5, ok: function () { return catsAsleep && cats.some(function (c) { return !c.awake && !c.busy; }); }, run: turnOver },
+      {
+        w: 2,
+        ok: function () {
+          return (awakeFree(cats[0]) && awakeFree(cats[1])) || (awakeFree(cats[1]) && awakeFree(cats[2]));
+        },
+        run: glance
+      },
+      {
+        w: 1.5,
+        ok: function () { return !reduceMotion && (awakeFree(cats[0]) || awakeFree(cats[3])); },
+        run: walkAction
+      },
+      {
+        w: 1,
+        ok: function () {
+          return !reduceMotion && awakeFree(cats[3]) && ((!hopCatDown && awakeFree(hopCat)) || awakeFree(cats[2]));
+        },
+        run: pairAction
+      }
+    ];
+
+    function catDay() {
+      const options = DAILY.filter(function (a) { return a.ok(); });
+      if (options.length === 0) return 0;
+
+      let roll = Math.random() * options.reduce(function (sum, a) { return sum + a.w; }, 0);
+      for (let i = 0; i < options.length; i++) {
+        roll -= options[i].w;
+        if (roll <= 0) return options[i].run();
+      }
+      return options[0].run();
+    }
+
+    scheduleAmbient(catDay, 14, 40, 8);   // 최소 간격, 최대 간격, 처음 시작까지 (초)
 
     // ---------- 포모도로 타이머 ----------
     const REST_FOR = { 25: 5, 50: 10 };  // 집중 시간(분) : 그때의 휴식 시간(분)
