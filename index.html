@@ -310,6 +310,10 @@
       40% { transform: scale(.94, 1.04); }
       100% { transform: scale(1, 1); }
     }
+  /* 카페 손님: 서서히 나타나고 사라져요 */
+    .customer { opacity: 0; transform: translateY(.8cqw); transition: opacity 2.4s ease, transform 2.4s ease; }
+    .customer.here { opacity: 1; transform: none; }
+    @media (prefers-reduced-motion: reduce) { .customer { transition-duration: .01s; } }
   </style>
 </head>
 <body>
@@ -1440,6 +1444,171 @@
     }
 
     scheduleAmbient(catDay, 14, 40, 8);   // 최소 간격, 최대 간격, 처음 시작까지 (초)
+
+    // ---------- 카페 손님 ----------
+    // 손님은 의자에 앉아서 가끔 오고 가요. 손님 종류는 CUSTOMER_TYPES에 하나씩 더하면 늘어나요.
+    // 자리: x는 왼쪽에서 떨어진 거리, bottom은 바닥에서 올라온 높이 (숫자를 키우면 위로 올라가요)
+    const SEATS = [
+      { x: 1.75, bottom: 6.1, taken: false },    // 왼쪽 의자 (테이블 1 옆)
+      { x: 50.75, bottom: 9.1, taken: false },   // 가운데 의자 (테이블 2 옆)
+      { x: 86.75, bottom: 5.1, taken: false }    // 오른쪽 의자 (테이블 3 옆)
+    ];
+    const customers = [];       // 지금 앉아 있는 손님들
+
+    const CUSTOMER_TYPES = {
+      // 책 읽는 손님 (h 머리카락, s 얼굴, e 눈, c 옷, b 책 표지, p 책장, l 글줄, q 책 가운데)
+      reader: {
+        seats: [0, 1],          // 앉을 수 있는 자리 (SEATS의 번호)
+        palette: function () {
+          return {
+            h: pickOne(["#2b2118", "#6b4a2f", "#c9a05a", "#1b1b22"]),
+            s: pickOne(["#e8b896", "#c98f6c", "#f1cfae"]),
+            e: "#241c18",
+            c: pickOne(["#6b8f71", "#b86a5c", "#5b7aa8", "#c9a043"]),
+            b: pickOne(["#8a3a3a", "#3a5a8a", "#5a7a3a"]),
+            p: "#efe6d2",
+            l: "#9a8f7a",
+            q: "#7a6f5a"
+          };
+        },
+
+        // 지금 모습의 도트 그림 (view: page 어느 쪽 글줄인지, turning 책장 넘기는 중, blink 눈 깜빡임, up 고개 든 모습)
+        rows: function (view) {
+          const rows = [
+            "....hhhhhh....",
+            "...hhhhhhhh...",
+            "...hhhhhhhh...",
+            "...hssssssh...",
+            "...hssssssh...",
+            "...hsessesh...",
+            "....ssssss....",
+            "......ss......",
+            "..cccccccccc..",
+            ".cccccccccccc.",
+            ".ccpppqqpppcc.",
+            ".ccplpqqplpcc.",
+            ".ccbbbbbbbbcc.",
+            ".cccccccccccc.",
+            ".cccccccccccc."
+          ];
+
+          if (view.up) {                                   // 고개를 들면 눈이 한 줄 위로 올라가요
+            const tmp = rows[4];
+            rows[4] = rows[5];
+            rows[5] = tmp;
+          }
+          if (view.blink) {
+            const eyeRow = view.up ? 4 : 5;
+            rows[eyeRow] = rows[eyeRow].replace(/e/g, "s");
+          }
+          if (view.turning) {                              // 책장이 살짝 올라온 모습
+            rows[9] = ".cccccccpppcc.";
+            rows[10] = ".ccpppqqqqqcc.";
+          } else if (view.page === 1) {                    // 다음 쪽의 글줄
+            rows[11] = ".ccpplqqlppcc.";
+          }
+          return rows;
+        },
+
+        // 가끔 하는 행동: 눈 깜빡임, 책장 넘기기, 고개 들기
+        act: function (c) {
+          const roll = Math.random();
+
+          if (roll < 0.5) {
+            c.view.blink = true;
+            paintCustomer(c);
+            customerLater(c, function () { c.view.blink = false; paintCustomer(c); }, 160);
+          } else if (roll < 0.9 && !reduceMotion) {
+            c.view.turning = true;
+            paintCustomer(c);
+            customerLater(c, function () {
+              c.view.turning = false;
+              c.view.page = 1 - c.view.page;
+              paintCustomer(c);
+            }, 300);
+          } else {
+            c.view.up = true;
+            paintCustomer(c);
+            customerLater(c, function () { c.view.up = false; paintCustomer(c); }, 2400);
+          }
+        }
+      }
+    };
+
+    // ----- 손님이 오고 가는 방식 -----
+    function paintCustomer(c) {
+      drawSprite(c.el, c.type.rows(c.view), c.pal, true);
+    }
+
+    // 손님 쪽 예약: 손님이 떠난 뒤에는 실행되지 않아요
+    function customerLater(c, fn, ms) {
+      c.timers.push(setTimeout(function () {
+        if (!c.gone) fn();
+      }, ms));
+    }
+
+    // 가끔 하는 행동을 불규칙한 간격으로 계속 이어가요 (탭이 가려져 있으면 쉬어요)
+    function planCustomerAction(c) {
+      customerLater(c, function () {
+        if (!document.hidden) c.type.act(c);
+        planCustomerAction(c);
+      }, randomBetween(4000, 11000));
+    }
+
+    // 손님이 한 명 와서 빈 의자에 앉아요
+    function spawnCustomer() {
+      if (customers.length >= 2) return 0;                // 동시에 최대 두 명
+
+      const type = CUSTOMER_TYPES.reader;                 // 지금은 책 읽는 손님만 있어요 (나중에 종류가 늘어나요)
+      const free = type.seats.filter(function (i) { return !SEATS[i].taken; });
+      if (free.length === 0) return 0;
+
+      const seat = SEATS[pickOne(free)];
+      seat.taken = true;
+
+      const el = document.createElement("div");
+      el.className = "sprite customer";
+      el.style.left = seat.x + "cqw";
+      el.style.bottom = seat.bottom + "cqw";
+      el.style.width = "6.5cqw";                          // 손님 그림의 크기
+
+      const c = {
+        el: el,
+        seat: seat,
+        type: type,
+        pal: type.palette(),
+        view: { page: 0, turning: false, blink: false, up: false },
+        timers: [],
+        gone: false
+      };
+
+      paintCustomer(c);
+      document.getElementById("scene").appendChild(el);
+      void el.offsetWidth;                                // 처음 모습을 적용한 뒤에 나타나게 해요
+      el.classList.add("here");
+      customers.push(c);
+
+      planCustomerAction(c);
+      // 머무는 시간은 손님마다 달라요 (2분 반 ~ 7분, ?events에서는 10배 빨라요)
+      customerLater(c, function () { leaveCustomer(c); }, randomBetween(150000, 420000) * AMBIENT_SCALE);
+      return 2500;
+    }
+
+    // 방문이 끝나면 서서히 사라지고 자리를 비워요
+    function leaveCustomer(c) {
+      c.gone = true;
+      c.timers.forEach(clearTimeout);
+      c.el.classList.remove("here");
+
+      setTimeout(function () {
+        c.el.remove();
+        c.seat.taken = false;
+        customers.splice(customers.indexOf(c), 1);
+      }, 2600);
+    }
+
+    // 처음 손님은 25~45초 뒤에, 그 뒤로는 1분 반 ~ 4분 간격으로 가끔 와요
+    scheduleAmbient(spawnCustomer, 90, 240, 25);
 
     // ---------- 포모도로 타이머 ----------
     const REST_FOR = { 25: 5, 50: 10 };  // 집중 시간(분) : 그때의 휴식 시간(분)
