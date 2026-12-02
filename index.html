@@ -1449,9 +1449,9 @@
     // 손님은 의자에 앉아서 가끔 오고 가요. 손님 종류는 CUSTOMER_TYPES에 하나씩 더하면 늘어나요.
     // 자리: x는 왼쪽에서 떨어진 거리, bottom은 바닥에서 올라온 높이 (숫자를 키우면 위로 올라가요)
     const SEATS = [
-      { x: 1.75, bottom: 6.1, taken: false },    // 왼쪽 의자 (테이블 1 옆)
-      { x: 50.75, bottom: 9.1, taken: false },   // 가운데 의자 (테이블 2 옆)
-      { x: 86.75, bottom: 5.1, taken: false }    // 오른쪽 의자 (테이블 3 옆)
+      { x: 1.75, bottom: 3, taken: false },    // 왼쪽 의자 (테이블 1 옆)
+      { x: 50.75, bottom: 6, taken: false },   // 가운데 의자 (테이블 2 옆)
+      { x: 86.75, bottom: 2, taken: false }    // 오른쪽 의자 (테이블 3 옆)
     ];
     const customers = [];       // 지금 앉아 있는 손님들
 
@@ -1462,13 +1462,15 @@
         palette: function () {
           return {
             h: pickOne(["#2b2118", "#6b4a2f", "#c9a05a", "#1b1b22"]),
-            s: pickOne(["#e8b896", "#c98f6c", "#f1cfae"]),
+            s: pickOne(["#f0c8a8", "#d9a07c", "#f7dcc0"]),
             e: "#241c18",
             c: pickOne(["#6b8f71", "#b86a5c", "#5b7aa8", "#c9a043"]),
             b: pickOne(["#8a3a3a", "#3a5a8a", "#5a7a3a"]),
             p: "#efe6d2",
             l: "#9a8f7a",
-            q: "#7a6f5a"
+            q: "#7a6f5a",
+            t: pickOne(["#2f3a52", "#3b3b46", "#4a3b32", "#2a2f3a"]),
+            f: "#1b1b22"
           };
         },
 
@@ -1489,7 +1491,14 @@
             ".ccplpqqplpcc.",
             ".ccbbbbbbbbcc.",
             ".cccccccccccc.",
-            ".cccccccccccc."
+            ".cccccccccccc.",
+            ".tttttttttttt.",
+            ".tttttttttttt.",
+            "...ttt..ttt...",
+            "...ttt..ttt...",
+            "...ttt..ttt...",
+            "...ttt..ttt...",
+            "..ffff..ffff.."
           ];
 
           if (view.up) {                                   // 고개를 들면 눈이 한 줄 위로 올라가요
