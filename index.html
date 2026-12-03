@@ -1559,7 +1559,7 @@
     // 가끔 하는 행동을 불규칙한 간격으로 계속 이어가요 (탭이 가려져 있으면 쉬어요)
     function planCustomerAction(c) {
       customerLater(c, function () {
-        if (!document.hidden) c.type.act(c);
+        if (!document.hidden && !c.busy) c.type.act(c);
         planCustomerAction(c);
       }, randomBetween(4000, 11000));
     }
@@ -1660,6 +1660,8 @@
         t: pickOne(["#2f3a52", "#3b3b46", "#4a3b32", "#2a2f3a"]),
         f: "#1b1b22"
       };
+      pal.m = "#a8574a";               // 입 색 (미소)
+      pal.a = shade(pal.c, 0.72);      // 팔 색
       return Object.assign(pal, extra(pal));
     }
 
@@ -1700,9 +1702,19 @@
         head[6] = "....swwwws....";
         head[7] = "....wwwwww....";
       }
+      if (view.smile && !view.sip) head[6] = "....ssmmss....";   // 작은 미소
       if (view.tilt) head = head.map(shiftRight);
 
-      return head.concat(torso, LEGS);
+      const rows = head.concat(torso, LEGS);
+
+      // 고양이 쪽으로 팔을 뻗어요 (pet이 1이면 오른쪽, -1이면 왼쪽)
+      if (view.pet) {
+        const col = view.pet > 0 ? 13 : 0;
+        for (let y = 10; y <= 18; y++) rows[y] = setChar(rows[y], col, "a");
+        rows[19] = setChar(rows[19], col, "s");
+        rows[20] = setChar(rows[20], col, "s");
+      }
+      return rows;
     }
 
     // 노트북 손님 (d 노트북 뚜껑, g 로고, m 노트북 아랫부분)
@@ -1826,6 +1838,143 @@
         }
       }
     };
+
+    // 책 읽는 손님도 다른 손님과 같은 방식으로 그려요 (눈 돌리기, 미소 등을 쓸 수 있어요)
+    CUSTOMER_TYPES.reader.palette = function () {
+      return personPalette(function () {
+        return {
+          b: pickOne(["#8a3a3a", "#3a5a8a", "#5a7a3a"]),
+          p: "#efe6d2",
+          l: "#9a8f7a",
+          q: "#7a6f5a"
+        };
+      });
+    };
+
+    CUSTOMER_TYPES.reader.newView = function () {
+      return { page: 0, turning: false, blink: false, up: false, eyeX: 0, tilt: false };
+    };
+
+    CUSTOMER_TYPES.reader.rows = function (view) {
+      const plainRow = ".cccccccccccc.";
+      const torso = [
+        "..cccccccccc..",
+        plainRow,
+        ".ccpppqqpppcc.",
+        ".ccplpqqplpcc.",
+        ".ccbbbbbbbbcc.",
+        plainRow,
+        plainRow
+      ];
+
+      if (view.turning) {                       // 책장이 살짝 올라온 모습
+        torso[1] = ".cccccccpppcc.";
+        torso[2] = ".ccpppqqqqqcc.";
+      } else if (view.page === 1) {             // 다음 쪽의 글줄
+        torso[3] = ".ccpplqqlppcc.";
+      }
+      return personRows(view, torso);
+    };
+
+    // ---------- 고양이와 손님 ----------
+    // 손님의 가운데 x 위치, 고양이의 가운데 x 위치 (cqw)
+    function customerCenter(c) {
+      return c.seat.x + 3.25;
+    }
+
+    function catCenter(cat) {
+      const hop = cat === hopCat && hopCatDown ? -11.5 : 0;      // 치즈냥이 바닥에 내려와 있을 때
+      return parseFloat(cat.el.style.left) + cat.dx + hop + parseFloat(cat.el.style.width) / 2;
+    }
+
+    // 손님이 근처 고양이를 알아보고 바라봐요 (고양이가 자고 있으면 미소를 지어요)
+    function customerNotices() {
+      const options = [];
+
+      customers.forEach(function (c) {
+        if (c.busy) return;
+        cats.forEach(function (cat) {
+          if (Math.abs(catCenter(cat) - customerCenter(c)) < 24) options.push({ c: c, cat: cat });
+        });
+      });
+      if (options.length === 0) return 0;
+
+      const pick = pickOne(options);
+      const c = pick.c;
+      const cat = pick.cat;
+      const saved = { eyeX: c.view.eyeX, up: c.view.up };
+      const lookTime = randomBetween(2800, 5000);
+
+      c.busy = true;
+      c.view.eyeX = catCenter(cat) > customerCenter(c) ? 1 : -1;   // 고양이가 있는 쪽으로
+      c.view.up = cat !== cats[3];                                  // 바닥 고양이면 아래쪽을 봐요
+      c.view.smile = !cat.awake;                                    // 자고 있으면 미소
+      paintCustomer(c);
+
+      customerLater(c, function () {
+        c.view.eyeX = saved.eyeX;
+        c.view.up = saved.up;
+        c.view.smile = false;
+        c.busy = false;
+        paintCustomer(c);
+      }, lookTime);
+      return lookTime + 500;
+    }
+
+    // 바닥 고양이가 손님 옆으로 다가와 앉고, 손님이 내려다보며 미소 지어요 (가끔 쓰다듬어요)
+    function catVisitsCustomer() {
+      const cat = cats[3];
+      if (reduceMotion || !awakeFree(cat)) return 0;
+
+      const options = customers.filter(function (c) {
+        return !c.busy && (c.seat === SEATS[1] || c.seat === SEATS[2]);
+      });
+      if (options.length === 0) return 0;
+
+      const c = pickOne(options);
+      const catOnRight = c.seat === SEATS[1];             // 가운데 의자면 고양이는 오른쪽 옆에, 오른쪽 의자면 왼쪽 옆에
+      const walk = walkCat(cat, catOnRight ? 0 : 21);     // 이미 그 자리에 있으면 걷지 않아요
+      const arrive = walk + 700;
+      const stay = 6500;
+      const saved = { eyeX: c.view.eyeX, up: c.view.up };
+      const dir = catOnRight ? 1 : -1;
+
+      c.busy = true;
+      dailyLater(function () { cat.busy = true; }, arrive);
+
+      customerLater(c, function () {                      // 고양이가 오면 내려다보며 미소
+        c.view.eyeX = dir;
+        c.view.up = false;
+        c.view.smile = true;
+        paintCustomer(c);
+      }, arrive);
+
+      if (Math.random() < 0.6) {                          // 팔을 아래로 뻗어 쓰다듬어요
+        customerLater(c, function () { c.view.pet = dir; paintCustomer(c); }, arrive + 1500);
+        customerLater(c, function () { c.view.pet = 0; paintCustomer(c); }, arrive + 4200);
+      }
+
+      customerLater(c, function () {
+        c.view.eyeX = saved.eyeX;
+        c.view.up = saved.up;
+        c.view.smile = false;
+        c.view.pet = 0;
+        c.busy = false;
+        paintCustomer(c);
+      }, arrive + stay);
+      dailyLater(function () { cat.busy = false; }, arrive + stay);
+
+      return arrive + stay + 1000;
+    }
+
+    // 둘 중 하나를 골라요 (못 하는 상황이면 다른 것을 해요)
+    function catCustomerDay() {
+      const first = Math.random() < 0.65 ? customerNotices : catVisitsCustomer;
+      const second = first === customerNotices ? catVisitsCustomer : customerNotices;
+      return first() || second();
+    }
+
+    scheduleAmbient(catCustomerDay, 75, 200, 60);   // 최소 간격, 최대 간격, 처음까지 (초)
 
     // ---------- 포모도로 타이머 ----------
     const REST_FOR = { 25: 5, 50: 10 };  // 집중 시간(분) : 그때의 휴식 시간(분)
