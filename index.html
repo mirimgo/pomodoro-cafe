@@ -344,11 +344,11 @@
         <button class="px-btn sub" id="resetBtn" type="button">Reset</button>
       </div>
       <button class="rec-toggle" id="recToggle" type="button" aria-expanded="false">
-        <span id="recSign">[+]</span> TODAY’S RECORD <span class="rec-n">(<span id="done">0</span>)</span>
+        <span id="recSign">[+]</span> TODAY’S PROGRESS <span class="rec-n">(<span id="done">0</span>)</span>
       </button>
       <div class="record" id="record" hidden>
         <div class="rec-lines">
-          <p><i class="dot r"></i>Completed <b id="recSessions">0</b> sessions</p>
+          <p><i class="dot r"></i>Completed <b id="recSessions">0</b> <span id="recSessionsWord">sessions</span></p>
           <p><i class="dot y"></i>Focus time <b id="recFocus">0</b> min</p>
           <p><i class="dot w"></i>Break time <b id="recBreak">0</b> min</p>
         </div>
@@ -358,7 +358,7 @@
 
     <section class="radio">
       <div class="row">
-        <button class="snd" id="lofiBtn" type="button">Play Music</button>
+        <button class="snd" id="lofiBtn" type="button">Play Lofi</button>
         <button class="snd" id="nextBtn" type="button">Next Track</button>
       </div>
       <input class="vol" id="vol" type="range" min="0" max="100" value="40" aria-label="Volume">
@@ -783,6 +783,7 @@
     function renderRecord() {
       const day = getDay(todayKey());
       document.getElementById("recSessions").textContent = day.sessions;
+      document.getElementById("recSessionsWord").textContent = day.sessions === 1 ? "session" : "sessions";
       document.getElementById("recFocus").textContent = day.focusMin;
       document.getElementById("recBreak").textContent = day.breakMin;
       document.getElementById("done").textContent = day.sessions;
@@ -2019,7 +2020,7 @@
       if (mode === "focus") {
         statusEl.textContent = timerId ? "Shh… the cats are napping" : "Ready to focus?";
       } else {
-        statusEl.textContent = "Time for a little break!";
+        statusEl.textContent = timerId ? "Sip, stretch, and relax" : "Time for a little break!";
       }
     }
 
@@ -2273,7 +2274,7 @@
     }
 
     function updateButton() {
-      lofiBtn.textContent = ytPlaying ? "Pause Music" : "Play Music";
+      lofiBtn.textContent = ytPlaying ? "Pause Lofi" : "Play Lofi";
       lofiBtn.classList.toggle("on", ytPlaying);
     }
 
@@ -2321,7 +2322,7 @@
               ytPlaying = false;
               ytErrors = 0;
               updateButton();
-              alert("None of the videos could be played. Please check the links in playlist.js.");
+              alert("Hmm, none of the videos would play. Please check the links in playlist.js.");
             } else {
               startVideo(pickRandom(ytCurrent));       // 안 되는 영상은 건너뛰어요
             }
@@ -2333,7 +2334,7 @@
     // 영상이 하나도 없을 때
     function hasVideos() {
       if (videoIds.length === 0) {
-        alert("Please add some lofi video links to playlist.js.");
+        alert("No lofi tracks yet! Add a few video links to playlist.js.");
         return false;
       }
       return true;
