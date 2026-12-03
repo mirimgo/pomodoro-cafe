@@ -707,7 +707,7 @@
     }
 
     // 이벤트 시작 (숫자: 최소 간격, 최대 간격, 처음 나오기까지의 최소 시간, 모두 초 단위)
-    scheduleAmbient(walkPedestrian, 70, 150, 35);
+    scheduleAmbient(walkPedestrian, 140, 300, 35);
     if (!reduceMotion) scheduleAmbient(lightning, 90, 200, 60);
 
     // ---------- 집중 기록 (localStorage) ----------
@@ -1605,8 +1605,8 @@
       customers.push(c);
 
       planCustomerAction(c);
-      // 머무는 시간은 손님마다 달라요 (2분 반 ~ 7분, ?events에서는 10배 빨라요)
-      customerLater(c, function () { leaveCustomer(c); }, randomBetween(150000, 420000) * AMBIENT_SCALE);
+      // 머무는 시간은 손님마다 달라요 (50분 ~ 2시간 반, ?events에서는 1~3분으로 줄어요)
+      customerLater(c, function () { leaveCustomer(c); }, randomBetween(50, 150) * 60000 * AMBIENT_SCALE * (AMBIENT_SCALE < 1 ? 0.2 : 1));
       return 2500;
     }
 
@@ -1623,8 +1623,8 @@
       }, 2600);
     }
 
-    // 처음 손님은 25~45초 뒤에, 그 뒤로는 1분 반 ~ 4분 간격으로 가끔 와요
-    scheduleAmbient(spawnCustomer, 90, 240, 25);
+    // 처음 손님은 25~45초 뒤에, 그 뒤로는 4분 ~ 12분 간격으로 가끔 와요 (오래 머무는 손님이라 자리가 천천히 채워져요)
+    scheduleAmbient(spawnCustomer, 240, 720, 25);
 
     // ----- 손님 종류 더하기 (공통 머리와 다리 + 종류마다 다른 몸통) -----
     // 얼굴 한 줄: eyeShift가 null이면 눈이 없고, 0이면 정면, -1이나 1이면 왼쪽이나 오른쪽을 봐요
@@ -1795,15 +1795,13 @@
       rows: function (view) {
         const plainRow = ".cccccccccccc.";
 
-        return personRows(view, [
-          "..cccccccccc..",
-          plainRow,
-          plainRow,
-          view.posture === 0 ? ".csaaaaaaaasc." : plainRow,   // 0은 팔짱, 1은 팔을 내린 모습
-          plainRow,
-          plainRow,
-          plainRow
-        ]);
+        // 어깨에서 팔꿈치까지 내려온 팔(a)이 보이고, 팔짱일 때는 가슴 앞에서 팔이 겹쳐요
+        const sleeve = ".aaccccccccaa.";
+        const torso = view.posture === 0
+          ? ["..cccccccccc..", sleeve, sleeve, ".aasaaaaaasaa.", ".aaaaaaaaaaaa.", plainRow, plainRow]   // 팔짱
+          : ["..cccccccccc..", sleeve, sleeve, sleeve, sleeve, sleeve, plainRow];                        // 팔을 내린 모습
+
+        return personRows(view, torso);
       },
       act: function (c) {
         const roll = Math.random();
