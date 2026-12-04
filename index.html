@@ -1565,22 +1565,36 @@
       }, randomBetween(4000, 11000));
     }
 
-    // 손님이 한 명 와서 빈 의자에 앉아요
-    function spawnCustomer() {
-      if (customers.length >= 2) return 0;                // 동시에 최대 두 명
+    // 앉아 있는 손님들을 브라우저에 저장해서, 새로고침해도 이어서 앉아 있게 해요
+    const VISITORS_KEY = "pomodoro-cafe-visitors";
 
-      const kinds = Object.keys(CUSTOMER_TYPES).filter(function (k) {
-        return CUSTOMER_TYPES[k].seats.some(function (i) { return !SEATS[i].taken; });
-      });
-      if (kinds.length === 0) return 0;
+    function saveVisitors() {
+      const list = customers
+        .filter(function (c) { return !c.gone; })
+        .map(function (c) {
+          return { type: c.typeName, seat: SEATS.indexOf(c.seat), pal: c.pal, leaveAt: c.leaveAt };
+        });
 
-      const fresh = kinds.filter(function (k) {      // 앉아 있는 손님과 다른 종류를 먼저 골라요
-        return !customers.some(function (c) { return c.type === CUSTOMER_TYPES[k]; });
-      });
-      const type = CUSTOMER_TYPES[pickOne(fresh.length ? fresh : kinds)];
-      const free = type.seats.filter(function (i) { return !SEATS[i].taken; });
+      try {
+        localStorage.setItem(VISITORS_KEY, JSON.stringify(list));
+      } catch (error) {
+        // 저장에 실패해도 손님은 계속 앉아 있어요
+      }
+    }
 
-      const seat = SEATS[pickOne(free)];
+    function loadVisitors() {
+      try {
+        const list = JSON.parse(localStorage.getItem(VISITORS_KEY));
+        return Array.isArray(list) ? list : [];
+      } catch (error) {
+        return [];
+      }
+    }
+
+    // 손님을 의자에 앉혀요 (instant가 true면 이미 앉아 있던 것처럼 바로 보여요)
+    function seatCustomer(typeName, seatIndex, pal, leaveAt, instant) {
+      const type = CUSTOMER_TYPES[typeName];
+      const seat = SEATS[seatIndex];
       seat.taken = true;
 
       const el = document.createElement("div");
@@ -1593,7 +1607,9 @@
         el: el,
         seat: seat,
         type: type,
-        pal: type.palette(),
+        typeName: typeName,
+        pal: pal,
+        leaveAt: leaveAt,                                 // 떠나는 시각 (실제 시계 기준)
         view: type.newView ? type.newView(seat) : { page: 0, turning: false, blink: false, up: false },
         timers: [],
         gone: false
@@ -1601,19 +1617,62 @@
 
       paintCustomer(c);
       document.getElementById("scene").appendChild(el);
+      if (instant) el.style.transition = "none";
       void el.offsetWidth;                                // 처음 모습을 적용한 뒤에 나타나게 해요
       el.classList.add("here");
+      if (instant) {
+        void el.offsetWidth;
+        el.style.transition = "";
+      }
       customers.push(c);
 
       planCustomerAction(c);
+      customerLater(c, function () { leaveCustomer(c); }, Math.max(0, leaveAt - Date.now()));
+      return c;
+    }
+
+    // 손님이 한 명 와서 빈 의자에 앉아요
+    function spawnCustomer() {
+      if (customers.length >= 2) return 0;                // 동시에 최대 두 명
+
+      const kinds = Object.keys(CUSTOMER_TYPES).filter(function (k) {
+        return CUSTOMER_TYPES[k].seats.some(function (i) { return !SEATS[i].taken; });
+      });
+      if (kinds.length === 0) return 0;
+
+      const fresh = kinds.filter(function (k) {           // 앉아 있는 손님과 다른 종류를 먼저 골라요
+        return !customers.some(function (c) { return c.typeName === k; });
+      });
+      const kind = pickOne(fresh.length ? fresh : kinds);
+      const type = CUSTOMER_TYPES[kind];
+      const free = type.seats.filter(function (i) { return !SEATS[i].taken; });
+
       // 머무는 시간은 손님마다 달라요 (50분 ~ 2시간 반, ?events에서는 1~3분으로 줄어요)
-      customerLater(c, function () { leaveCustomer(c); }, randomBetween(50, 150) * 60000 * AMBIENT_SCALE * (AMBIENT_SCALE < 1 ? 0.2 : 1));
+      const stay = randomBetween(50, 150) * 60000 * AMBIENT_SCALE * (AMBIENT_SCALE < 1 ? 0.2 : 1);
+
+      seatCustomer(kind, pickOne(free), type.palette(), Date.now() + stay, false);
+      saveVisitors();
       return 2500;
+    }
+
+    // 새로고침했을 때 아직 머무를 시간이 남은 손님을 다시 앉혀요
+    function restoreVisitors() {
+      const now = Date.now();
+
+      loadVisitors().forEach(function (v) {
+        const seat = SEATS[v.seat];
+        if (!CUSTOMER_TYPES[v.type] || !seat || seat.taken || customers.length >= 2) return;
+        if (!v.pal || v.leaveAt <= now + 5000) return;    // 이미 떠난 손님은 건너뛰어요
+        seatCustomer(v.type, v.seat, v.pal, v.leaveAt, true);
+      });
+
+      saveVisitors();
     }
 
     // 방문이 끝나면 서서히 사라지고 자리를 비워요
     function leaveCustomer(c) {
       c.gone = true;
+      saveVisitors();
       c.timers.forEach(clearTimeout);
       c.el.classList.remove("here");
 
@@ -1976,6 +2035,8 @@
     }
 
     scheduleAmbient(catCustomerDay, 75, 200, 60);   // 최소 간격, 최대 간격, 처음까지 (초)
+
+    restoreVisitors();   // 새로고침 전에 앉아 있던 손님들 다시 앉히기
 
     // ---------- 포모도로 타이머 ----------
     const REST_FOR = { 25: 5, 50: 10 };  // 집중 시간(분) : 그때의 휴식 시간(분)
